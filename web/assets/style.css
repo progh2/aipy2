@@ -499,3 +499,45 @@ body.hide-header .progress-bar,body.presenting .progress-bar{top:0}
 h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-word}
 .rail-todo-fold summary{cursor:pointer;font-size:13px;font-weight:650;color:var(--navy);padding:4px 8px}
 .rail-todo-fold[open] summary{margin-bottom:6px}
+
+/* 교사용 저널 점검(teacher/journals.html) — 버튼·배너는 tprog-* 재사용 */
+.tjr-page{max-width:1300px}
+.tjr-print-title{display:none}
+.tjr-summary{font-weight:700;margin:8px 0}
+.tjr-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.tjr-table-wrap{overflow-x:auto}
+.tjr-table{border-collapse:collapse;font-size:13px;width:100%}
+.tjr-table th,.tjr-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:center;vertical-align:middle}
+.tjr-table thead th{background:#f0f4f9}
+.tjr-table .tjr-name{text-align:left;white-space:nowrap}
+.tjr-table th,.tjr-table td{white-space:nowrap}
+.tjr-table .tjr-missing-col{white-space:normal}
+.tjr-table .tjr-missing-col{text-align:left;min-width:160px;font-size:12px}
+.tjr-open{padding:3px 8px;font-size:13px;font-weight:700;background:#fff}
+.tjr-table tr.is-selected{background:#eef3fc}
+.tjr-table tr.is-selected .tjr-open{border-color:var(--navy);box-shadow:0 0 0 2px var(--navy)}
+.tjr-score{font-weight:800}
+.tjr-err{background:#fff1f1;color:#8a1f14;font-weight:700}
+.tjr-none{color:#8a1f14;font-weight:700}
+.tjr-detail{}
+.tjr-detail h3{font-size:17px}
+.tjr-detail h4{font-size:14px;margin:14px 0 6px}
+.tjr-print-only{display:none}
+@media(max-width:900px){.tjr-layout{grid-template-columns:minmax(0,1fr)}.tjr-detail{position:static;max-height:none}}
+@page tjr{size:A4 portrait;margin:10mm}
+@media print{
+ .tjr-page{max-width:none;page:tjr}
+ .top,#teacher-shell,footer,#toast,.skip{display:none!important}
+ .tjr-noprint,.tjr-page .eyebrow,.tjr-page .lead,.tjr-page>h1{display:none!important}
+ .tjr-detail{display:none!important}
+ .tjr-layout{display:block}
+ .tjr-print-title{display:block;font-size:14px;margin:0 0 6px}
+ .tjr-table-card{border:0;padding:0}
+ .tjr-table-wrap{overflow:visible;max-height:none}
+ .tjr-table{font-size:9px}
+ .tjr-table thead th{position:static}
+ .tjr-table tr{break-inside:avoid}
+ .tjr-open{border:0;padding:0;background:none;font-size:9px}
+ .tjr-table select,.tjr-table input{display:none}
+ .tjr-print-only{display:inline}
+}

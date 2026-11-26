@@ -1,0 +1,257 @@
+/* 교사용 저널 점검. 반을 고르고 [불러오기]를 누르면 teacher-progress.js와 같은 방식으로
+   그 학년의 roster·progress와 학생 state/current를 1회씩만 읽는다(실시간 구독 아님).
+   교사 확인·교사 점수는 Firestore가 아니라 이 브라우저 localStorage에만 저장한다.
+   ?demo=1은 가짜 학생 6명으로 미리보기한다. */
+import {ready} from './firebase-config.js?v=a144';
+import {load} from './auth.js?v=a144';
+import {parseClassId} from './class-picker.js';
+import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
+import {loadStatesForUids} from './class-state-loader.js';
+import {buildClassProgress} from './teacher-progress-model.js?v=q149';
+import {
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom
+} from './teacher-journals-model.js?v=q150';
+
+const $ = (id) => document.getElementById(id);
+const prefix = document.body.dataset.prefix || '';
+const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+const node = (tag, cls, text) => {
+ const el = document.createElement(tag);
+ if (cls) el.className = cls;
+ if (text !== undefined) el.textContent = text;
+ return el;
+};
+
+let catalog = null;
+let titles = {};
+let classIdValue = '';
+let rosterRows = [];
+let progressRows = [];
+let entries = new Map();
+let model = null;
+let loading = false;
+let scope = 'p1';
+let selStudent = '';
+let saved = {};
+
+function note(text) { const el = $('tjr-note'); if (el) el.textContent = text || ''; }
+function cards() {
+ return sortStudentCards(buildStudentCards({roster: rosterRows, progress: progressRows, classId: classIdValue, topics: [], titles}));
+}
+const storeKey = () => `aipy-journal-check:${DEMO ? 'demo' : classIdValue}:${scope}`;
+function readSaved() {
+ try { saved = JSON.parse(localStorage.getItem(storeKey()) || '{}') || {}; } catch { saved = {}; }
+}
+function writeSaved() {
+ try { localStorage.setItem(storeKey(), JSON.stringify(saved)); } catch { note('이 브라우저에 저장하지 못했습니다.'); }
+}
+function scopeLabel() { return (SCOPES.find((s) => s.id === scope) || SCOPES[0]).label; }
+
+let subunits = [];
+let rows = [];
+function recompute() {
+ model = catalog ? buildClassProgress(cards(), entries, catalog) : null;
+ subunits = model ? scopeSubunits(model, catalog, scope) : [];
+ rows = model ? buildJournalRows(model, subunits) : [];
+ readSaved();
+ paint();
+}
+
+function paintScopes() {
+ const host = $('tjr-scopes');
+ host.replaceChildren();
+ for (const s of SCOPES) {
+  const b = node('button', `tprog-mode${s.id === scope ? ' is-active' : ''}`, s.label);
+  b.type = 'button';
+  b.setAttribute('aria-pressed', String(s.id === scope));
+  b.addEventListener('click', () => { scope = s.id; selStudent = ''; recompute(); });
+  host.append(b);
+ }
+}
+
+function paintSummary() {
+ const sm = summarize(rows);
+ $('tjr-summary').textContent = rows.length
+  ? `반 인원 ${sm.size}명 · 저널을 하나라도 쓴 학생 ${sm.writers}명 · 평균 작성률 ${sm.avgRate}% (대상 소단원 ${subunits.length}개${sm.counted < sm.size ? `, 조회 오류·대기 ${sm.size - sm.counted}명 제외` : ''})`
+  : '';
+}
+
+function paintTable() {
+ const host = $('tjr-table');
+ host.replaceChildren();
+ if (!model) { host.append(node('p', 'small', '불러오는 중입니다…')); return; }
+ if (!rows.length) { host.append(node('p', 'small', classIdValue ? '이 반 명단이 없습니다.' : '위에서 반을 먼저 선택하세요.')); return; }
+ const table = node('table', 'tjr-table');
+ const thead = node('thead');
+ const hr = node('tr');
+ for (const h of ['학생', '작성/대상', '작성률', '글자 수', '미작성 소단원', '참고 점수', '교사 확인', '교사 점수']) hr.append(node('th', h === '미작성 소단원' ? 'tjr-missing-col' : 'tjr-num', h));
+ thead.append(hr);
+ const tbody = node('tbody');
+ for (const r of rows) {
+  const tr = node('tr', r.key === selStudent ? 'is-selected' : '');
+  const th = node('th', 'tjr-name');
+  const open = node('button', 'tjr-open', r.label);
+  open.type = 'button';
+  open.setAttribute('aria-pressed', String(r.key === selStudent));
+  open.addEventListener('click', () => { selStudent = r.key; paintTable(); paintDetail(); $('tjr-detail')?.scrollIntoView({block: 'nearest'}); });
+  th.append(open);
+  if (r.status === 'nouid') th.append(node('span', 'tprog-flag', ' 미접속'));
+  else if (r.status === 'empty') th.append(node('span', 'tprog-flag', ' 기록 없음'));
+  tr.append(th);
+  if (!r.counted) {
+   const td = node('td', 'tjr-err', r.status === 'error' ? '조회 오류' : '불러오기 전');
+   td.colSpan = 4;
+   tr.append(td, node('td', '', '-'));
+  } else {
+   tr.append(node('td', '', `${r.written} / ${r.total}`), node('td', '', `${r.ratePct}%`), node('td', '', String(r.chars)),
+    Object.assign(node('td', 'tjr-missing-col', r.missing.length ? r.missingShort.join(', ') : '없음'), {title: r.missing.join('\n')}), node('td', 'tjr-score', `${r.score}점`));
+  }
+  const cur = saved[r.key] || {};
+  const tdC = node('td');
+  const cb = node('input');
+  cb.type = 'checkbox'; cb.checked = Boolean(cur.checked);
+  cb.setAttribute('aria-label', `${r.label} 교사 확인`);
+  cb.addEventListener('change', () => { saved[r.key] = {...(saved[r.key] || {}), checked: cb.checked}; writeSaved(); tdC.querySelector('.tjr-print-only').textContent = cb.checked ? '확인' : ''; });
+  tdC.append(cb, node('span', 'tjr-print-only', cur.checked ? '확인' : ''));
+  const tdS = node('td');
+  const sel = node('select');
+  sel.setAttribute('aria-label', `${r.label} 교사 점수`);
+  for (const v of ['', '5', '4', '3', '2']) { const o = node('option', '', v ? `${v}점` : '－'); o.value = v; sel.append(o); }
+  sel.value = cur.score || '';
+  sel.addEventListener('change', () => { saved[r.key] = {...(saved[r.key] || {}), score: sel.value}; writeSaved(); paintPrintScore(tdS, sel.value); });
+  tdS.append(sel);
+  paintPrintScore(tdS, sel.value);
+  tr.append(tdC, tdS);
+  tbody.append(tr);
+ }
+ table.append(thead, tbody);
+ host.append(table);
+}
+// 인쇄 때는 select·checkbox 대신 글자로 보이게 한다.
+function paintPrintScore(td, v) {
+ td.querySelector('.tjr-print-only')?.remove();
+ td.append(node('span', 'tjr-print-only', v ? `${v}점` : ''));
+}
+
+function paintDetail() {
+ const host = $('tjr-detail-body');
+ host.replaceChildren();
+ const r = rows.find((x) => x.key === selStudent);
+ if (!r) { host.append(node('p', 'small', '표에서 학생 이름을 누르면 그 학생의 저널이 범위 안의 소단원별로 여기에 나옵니다.')); return; }
+ host.append(node('h3', '', `${r.label} · ${scopeLabel()}`));
+ if (!r.counted) { host.append(node('p', 'small', r.status === 'error' ? '조회 오류로 저널을 읽지 못했습니다.' : '아직 불러오지 않았습니다.')); return; }
+ host.append(node('p', 'tprog-badges', `작성 ${r.written}/${r.total} · ${r.ratePct}% · ${r.chars}자`));
+ for (const t of r.texts) {
+  host.append(node('h4', '', t.title));
+  host.append(t.text ? node('pre', 'answer-value', t.text) : node('p', 'small tjr-none', '미작성'));
+ }
+}
+
+function paint() {
+ $('tjr-demo').hidden = !DEMO;
+ paintScopes();
+ $('tjr-print-title').textContent = `${DEMO ? '[데모] ' : ''}저널 점검 — ${classIdValue ? `${classIdValue}반` : ''} ${scopeLabel()}`;
+ paintSummary();
+ paintTable();
+ paintDetail();
+ $('tjr-csv').disabled = !rows.length;
+ $('tjr-print').disabled = !rows.length;
+ $('tjr-reload').disabled = !classIdValue || DEMO;
+}
+
+function download(name, text) {
+ const url = URL.createObjectURL(new Blob([text], {type: 'text/csv;charset=utf-8'}));
+ const a = node('a');
+ a.href = url; a.download = name;
+ document.body.append(a); a.click(); a.remove();
+ setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+async function loadClass() {
+ if (loading || DEMO) return;
+ if (!classIdValue) { note('위에서 반을 먼저 선택하세요.'); return; }
+ const parsed = parseClassId(classIdValue);
+ if (!parsed) { note('반 정보를 읽지 못했습니다.'); return; }
+ loading = true;
+ note('명단을 불러오는 중…');
+ try {
+  const {db, store} = await load();
+  const read = async (name) => {
+   const snap = await store.getDocs(store.query(store.collection(db, name), store.where('grade', '==', parsed.grade)));
+   const out = [];
+   snap.forEach((d) => out.push({id: d.id, ...d.data()}));
+   return out;
+  };
+  [rosterRows, progressRows] = await Promise.all([read('roster'), read('progress')]);
+  const uids = cards().map((c) => c.uid).filter(Boolean);
+  entries = new Map();
+  const result = await loadStatesForUids(uids, (uid) => store.getDoc(store.doc(db, 'students', uid, 'state', 'current')), {
+   concurrency: 5, onProgress: ({done, total}) => note(`${done}/${total}명 불러오는 중…`)
+  });
+  for (const [uid, e] of result.entries()) entries.set(uid, e);
+  const failed = [...result.values()].filter((e) => e.status === 'error').length;
+  note(`${new Date().toLocaleTimeString('ko-KR')} 기준 ${uids.length}명${failed ? ` (${failed}명 실패)` : ''}.`);
+ } catch (error) {
+  console.error('[teacher-journals]', error);
+  note('불러오지 못했습니다. 잠시 뒤 [새로 읽기]를 눌러 보세요.');
+ } finally {
+  loading = false;
+  recompute();
+ }
+}
+
+function demoState(count, seed) {
+ const journals = {};
+ let n = 0;
+ for (const [page, list] of Object.entries(catalog.topics || {})) {
+  const m = /unit0([1-4])/.exec(page);
+  if (!m) continue;
+  for (const r of list || []) {
+   if (!r || !r.id) continue;
+   n += 1;
+   if ((n * 7 + seed) % 10 < count) journals[`j-u${m[1]}-${r.id}`] = '오늘 배운 내용을 내 말로 정리했다(데모).';
+  }
+ }
+ return {journals};
+}
+function renderDemo() {
+ classIdValue = '2-3';
+ const names = ['김가온', '이나래', '박다솜', '최라온', '정마루', '한서율'];
+ rosterRows = names.map((name, i) => ({email: `d${i + 1}@demo`, name, studentId: `2030${i + 1}`, grade: 2, classroom: 3}));
+ progressRows = rosterRows.map((r, i) => ({email: r.email, uid: i === 5 ? '' : `demo-${i + 1}`, grade: 2, classroom: 3, counts: {}}));
+ entries = new Map([10, 8, 6, 3, 0].map((c, i) => [`demo-${i + 1}`, {status: c ? 'ready' : 'empty', data: demoState(c, i)}]));
+ entries.set('demo-4', {status: 'error'});
+ document.querySelector('[data-class-label]')?.replaceChildren('2학년 3반 (데모 데이터)');
+ note('데모 데이터입니다. 실제 학생 기록이 아닙니다.');
+ recompute();
+}
+
+async function start() {
+ if (!$('tjr-table')) return;
+ $('tjr-rule').textContent = SCORE_RULE_TEXT;
+ try {
+  catalog = await (await fetch(`${prefix}data/catalog.json`)).json();
+  const {titlesFromCatalog} = await import('./understanding-model.js');
+  titles = titlesFromCatalog(catalog);
+ } catch (error) { console.warn('[teacher-journals] catalog', error); }
+ $('tjr-reload').addEventListener('click', loadClass);
+ $('tjr-csv').addEventListener('click', () => {
+  if (!rows.length || !window.confirm('학생 개인정보가 포함됩니다. 내려받으시겠습니까?')) return;
+  download(`저널점검_${classIdValue}_${scope}.csv`, withBom(journalsCsv(rows, saved)));
+ });
+ $('tjr-print').addEventListener('click', () => window.print());
+ if (DEMO) { renderDemo(); return; }
+ if (!ready) note('로그인 설정이 없어 불러올 수 없습니다.');
+ const onClass = (detail) => {
+  const id = (detail && detail.classId) || '';
+  if (id === classIdValue) return;
+  classIdValue = id; entries = new Map(); rosterRows = []; progressRows = []; selStudent = '';
+  recompute();
+  if (id) note('[불러오기]를 누르면 이 반의 저널을 읽어 옵니다.');
+ };
+ document.addEventListener('aipy:class', (e) => onClass(e.detail));
+ if (window.aipyClass) onClass(window.aipyClass);
+ recompute();
+}
+
+start();

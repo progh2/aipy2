@@ -17,6 +17,7 @@ const PAGES = [
  {id: 'answers', href: 'answers.html', label: '답변 내역'},
  {id: 'achievement', href: 'achievement.html', label: '성취수준'},
  {id: 'progress', href: 'progress.html', label: '반별 입력 현황'},
+ {id: 'journals', href: 'journals.html', label: '저널 점검'},
  {id: 'summary', href: 'index.html', label: '수업 요약'}
 ];
 
