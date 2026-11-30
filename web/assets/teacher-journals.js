@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished} from './teacher-journals-model.js?v=q161';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished} from './teacher-journals-model.js?v=q162';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -180,6 +180,15 @@ function paintMatrix() {
 }
 
 // 전체 보기: 저널 점수 3개(Ⅰ·Ⅱ / Ⅲ / Ⅳ, 각 2~5점)와 합계.
+// 학생 '내 학습 기록' 화면을 교사 보기(읽기 전용)로 새 창에서 연다.
+function studentLink(r) {
+ if (!r.uid || DEMO) return null;
+ const a = node('a', 'tjr-stu-link', '학생 화면 ↗');
+ a.href = `${prefix}my.html?student=${encodeURIComponent(r.uid)}`;
+ a.target = '_blank'; a.rel = 'noopener';
+ a.title = `${r.label} 학생의 내 학습 기록을 교사 보기로 엽니다(읽기 전용)`;
+ return a;
+}
 function paintScoreTable(host) {
  host.append(node('p', 'small', '저널 점수 = 범위마다 교사 점수가 있으면 그 점수, 없으면 제출률 참고 점수입니다. 교사 점수는 각 수행 범위 버튼(수행①·②·③)에서 고릅니다. 반영할 소단원 선택도 그대로 적용됩니다.'));
  const table = node('table', 'tjr-table tjr-sum');
@@ -197,7 +206,7 @@ function paintScoreTable(host) {
   const th = node('th', 'tjr-name');
   const open = node('button', 'tjr-open', r.label); open.type = 'button';
   open.addEventListener('click', () => { selStudent = r.key; paintTable(); paintMatrix(); paintDetail(); $('tjr-detail')?.scrollIntoView({block: 'nearest'}); });
-  th.append(open); tr.append(th);
+  th.append(open); const sl = studentLink(r); if (sl) th.append(sl); tr.append(th);
   for (const g of SCORE_GROUPS) {
    const x = r.groups[g.id];
    if (!r.counted) { const td = node('td', 'tjr-err', r.status === 'error' ? '조회 오류' : '-'); td.colSpan = 3; tr.append(td); continue; }
@@ -232,6 +241,7 @@ function paintTable() {
   open.setAttribute('aria-pressed', String(r.key === selStudent));
   open.addEventListener('click', () => { selStudent = r.key; paintTable(); paintDetail(); $('tjr-detail')?.scrollIntoView({block: 'nearest'}); });
   th.append(open);
+  { const sl = studentLink(r); if (sl) th.append(sl); }
   if (r.status === 'nouid') th.append(node('span', 'tprog-flag', ' 미접속'));
   else if (r.status === 'empty') th.append(node('span', 'tprog-flag', ' 기록 없음'));
   tr.append(th);
@@ -276,6 +286,7 @@ function paintDetail() {
  const r = rows.find((x) => x.key === selStudent);
  if (!r) { host.append(node('p', 'small', '표에서 학생 이름을 누르면 그 학생의 저널이 범위 안의 소단원별로 여기에 나옵니다.')); return; }
  host.append(node('h3', '', `${r.label} · ${scopeLabel()}`));
+ { const sl = studentLink(r); if (sl) host.append(sl); }
  if (!r.counted) { host.append(node('p', 'small', r.status === 'error' ? '조회 오류로 저널을 읽지 못했습니다.' : '아직 불러오지 않았습니다.')); return; }
  host.append(node('p', 'tprog-badges', `작성 ${r.written}/${r.total} · ${r.ratePct}% · ${r.chars}자`));
  for (const t of r.texts) {

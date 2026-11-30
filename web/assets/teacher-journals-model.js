@@ -69,7 +69,7 @@ export function buildJournalRows(model, subunits) {
   // 점수 규칙은 반올림 전 비율로 판정(79.6% → 80이 되어 5점이 되는 일을 막는다).
   const exact = counted && total ? (written.length / total) * 100 : 0;
   rows.push({
-   key: st.key, label: st.label, status: st.status, counted,
+   key: st.key, uid: st.uid || '', label: st.label, status: st.status, counted,
    written: written.length, total, ratePct, chars,
    missing: missing.map((s) => `${s.short} ${s.title}`), texts,
    missingShort: missing.map((s) => String(s.short)),
@@ -153,7 +153,7 @@ export function scoreSummary(groupRows, teacher = {}) {
    groups[g.id] = {written: r.written || 0, total: r.total || 0, ratePct: r.ratePct || 0, ref: r.score == null ? null : r.score, teacher: tScore, final};
    if (final == null) complete = false; else sum += final;
   }
-  return {key: b.key, label: b.label, status: b.status, counted: b.counted, groups, total: complete ? sum : null};
+  return {key: b.key, uid: b.uid || '', label: b.label, status: b.status, counted: b.counted, groups, total: complete ? sum : null};
  });
 }
 

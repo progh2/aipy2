@@ -1050,6 +1050,7 @@ teacher_shell_js=(WEB/'assets/teacher-shell.js').read_text()
 assert (WEB/'teacher/progress.html').is_file() and 'teacher-progress.js' in (WEB/'teacher/progress.html').read_text(),'teacher/progress.html이 생성되지 않음'
 assert "id: 'progress'" in teacher_shell_js,'teacher-shell.js 내비게이션에 반별 입력 현황 메뉴가 없음'
 assert 'progress.html' in (WEB/'teacher/index.html').read_text(),'교사 요약 화면에 반별 입력 현황 링크가 없음'
+assert 'journals.html' in (WEB/'teacher/index.html').read_text(),'교사 요약 화면에 저널 점검 링크가 없음'
 assert (WEB/'teacher/journals.html').is_file() and 'teacher-journals.js' in (WEB/'teacher/journals.html').read_text(),'teacher/journals.html이 생성되지 않음'
 assert "id: 'journals'" in teacher_shell_js,'teacher-shell.js 내비게이션에 저널 점검 메뉴가 없음'
 assert "id: 'achievement'" in teacher_shell_js,'teacher-shell.js 내비게이션에 성취수준 메뉴가 없음'

@@ -32,9 +32,16 @@ const drafts = new Map(); // 소단원 key → 입력 중인 저널(다시 그�
 let myjMsg = '';
 const myjOpen = new Set();
 let lastRecord = null;
-const DEMO = new URLSearchParams(location.search).get('demo') === '1'; // 미리보기: 가짜 반영 목록(저장은 이 브라우저에만)
+const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+// 교사 보기: my.html?student={uid} — 교사가 학생 화면을 읽기 전용으로 본다(students/{uid} 읽기는 교사·본인만 허용).
+const VIEW_UID = new URLSearchParams(location.search).get('student') || '';
+let viewState = null;   // 불러온 학생 기록
+let viewProfile = null; // 학생 이름·학번·반
+let viewMsg = '';
+let viewAt = 0; // 미리보기: 가짜 반영 목록(저장은 이 브라우저에만)
 
 function readState() {
+ if (VIEW_UID) return viewState || {};
  if (window.aipyLearning && typeof window.aipyLearning.getState === 'function') {
   const live = window.aipyLearning.getState();
   if (live && typeof live === 'object') return live;
@@ -67,6 +74,16 @@ function bar(value, total, label) {
 function paintNotice() {
  const box = $('myrec-notice');
  if (!box) return;
+ if (VIEW_UID) {
+  box.replaceChildren();
+  const who = viewProfile ? `${viewProfile.studentId || ''} ${viewProfile.name || ''}`.trim() : '';
+  box.append(node('b', '', viewProfile ? `교사 보기 — ${who} 학생의 학습 기록 (읽기 전용)` : '교사 보기'));
+  box.append(node('span', '', viewMsg ? ` · ${viewMsg}` : (viewAt ? ` · ${new Date(viewAt).toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'})} 기준` : '')));
+  const again = node('button', 'myrec-reload', '새로 읽기'); again.type = 'button';
+  again.addEventListener('click', () => loadStudentView());
+  box.append(' ', again);
+  return;
+ }
  if (signedIn()) {
   box.textContent = '로그인한 계정에 동기화된 기록을 기준으로 보여 줍니다. 방금 한 내용이 안 보이면 잠시 뒤 새로 고침하세요.';
  } else {
@@ -225,7 +242,7 @@ async function fetchScope() {
   paintScope(true); return;
  }
  const detail = window.aipyAccount;
- const cls = signedIn() ? classId(detail && detail.profile) : '';
+ const cls = VIEW_UID ? (viewProfile ? classId(viewProfile) : '') : (signedIn() ? classId(detail && detail.profile) : '');
  scopeFetchedAt = Date.now();
  if (!cls || !ready) { scopeKeys = null; scopeClass = ''; paintScope(true); return; }
  try {
@@ -263,7 +280,7 @@ function paintScope(force) {
  host.replaceChildren();
  if (!groups.length) return;
  host.append(node('h2', '', '선생님이 점수에 반영하는 저널'));
- host.append(node('p', 'small', '빠진 저널을 여기서 바로 쓰거나 소단원 페이지에서 쓸 수 있습니다. 저장하면 선생님 화면에 반영됩니다.'));
+ host.append(node('p', 'small', VIEW_UID ? '교사 보기에서는 학생이 보는 화면을 그대로 보여 주며, 입력칸은 표시하지 않습니다.' : '빠진 저널을 여기서 바로 쓰거나 소단원 페이지에서 쓸 수 있습니다. 저장하면 선생님 화면에 반영됩니다.'));
  for (const g of groups) {
   const card = node('div', 'myj-group');
   card.append(node('h3', '', g.label), node('p', 'myj-line', `쓴 저널 ${g.written} / ${g.total} (제출률 ${g.ratePct}%)`));
@@ -283,6 +300,13 @@ function paintScope(force) {
  status.setAttribute('aria-live', 'polite');
  if (!missing.length) {
   host.append(status, node('p', 'myj-allok', '반영 대상 저널을 모두 썼습니다.'));
+  return;
+ }
+ if (VIEW_UID) {
+  host.append(node('h3', 'myj-todo-h', `아직 쓰지 않은 저널 ${missing.length}개`));
+  const ul0 = node('ul', 'myj-list');
+  for (const s of missing) ul0.append(node('li', 'myj-ro', `✕ ${s.short} ${s.title}`));
+  host.append(ul0);
   return;
  }
  host.append(node('h3', 'myj-todo-h', `아직 쓰지 않은 저널 ${missing.length}개`), node('p', 'small', '제목을 누르면 입력칸이 열립니다.'), status);
@@ -346,6 +370,28 @@ window.addEventListener('afterprint', () => {
  printed = [];
 });
 
+async function loadStudentView() {
+ if (!VIEW_UID) return;
+ if (!signedIn()) { viewMsg = '교사 계정으로 로그인하면 학생 기록을 불러옵니다.'; paintNotice(); return; }
+ viewMsg = '불러오는 중…'; paintNotice();
+ try {
+  const {db, store} = await load();
+  const [p, st] = await Promise.all([
+   store.getDoc(store.doc(db, 'students', VIEW_UID)),
+   store.getDoc(store.doc(db, 'students', VIEW_UID, 'state', 'current'))
+  ]);
+  viewProfile = p.exists() ? p.data() : {};
+  viewState = st.exists() ? st.data() : {};
+  viewAt = Date.now(); viewMsg = '';
+  const h1 = document.querySelector('main h1'); if (h1) h1.textContent = '학생 학습 기록 (교사 보기)';
+ } catch (error) {
+  viewState = {}; viewProfile = null;
+  viewMsg = /permission/i.test(String(error && (error.code || error.message))) ? '교사 계정만 볼 수 있습니다.' : '불러오지 못했습니다. [새로 읽기]를 눌러 보세요.';
+ }
+ render(true);
+ fetchScope();
+}
+
 async function start() {
  try {
   catalog = await (await fetch(`${prefix}data/catalog.json`)).json();
@@ -359,6 +405,12 @@ async function start() {
  render(true);
  fetchScope();
  document.addEventListener('aipy:learning-ready', () => render(true));
+ if (VIEW_UID) {
+  document.body.classList.add('myrec-teacher-view');
+  document.addEventListener('aipy:account', () => loadStudentView());
+  if (window.aipyAccount) loadStudentView(); else paintNotice();
+  return;
+ }
  document.addEventListener('aipy:account', () => { render(true); fetchScope(); });
  if (window.aipyAccount) fetchScope();
  window.addEventListener('focus', () => { if (Date.now() - scopeFetchedAt > 60000) fetchScope(); });

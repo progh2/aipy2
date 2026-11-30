@@ -142,3 +142,14 @@ console.log('test_teacher_journals OK');
  if (JSON.stringify(inc) !== JSON.stringify({'u1-a': false, 'u1-b': true, 'u3-c': false})) throw new Error('include 복원');
  console.log('test_teacher_journals publish OK');
 }
+
+// 학생 화면 링크용 uid 전달
+{
+ const {buildJournalRows, scoreSummary} = await import('../../web/assets/teacher-journals-model.js');
+ const m = {units: [], students: [{key: 'k1', uid: 'U1', label: 'A', status: 'ready', cells: {}}, {key: 'k2', label: 'B', status: 'nouid', cells: {}}]};
+ const r = buildJournalRows(m, []);
+ if (r[0].uid !== 'U1' || r[1].uid !== '') throw new Error('rows uid');
+ const s = scoreSummary({p1: r, p2: r, p3: r}, {});
+ if (s[0].uid !== 'U1') throw new Error('summary uid');
+ console.log('test_teacher_journals uid OK');
+}
