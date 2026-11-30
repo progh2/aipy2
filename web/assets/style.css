@@ -525,6 +525,10 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
 .tjr-box.is-yes{background:#2E7D5B;color:#fff}
 .tjr-box.is-no{background:#FDE2E2;color:#C0392B;box-shadow:inset 0 0 0 1px #F0B4B4}
 .tjr-box.is-err{background:#E5E7EB;color:#555}
+.tjr-sum .tjr-grp{text-align:center;border-left:2px solid #cfd6e3}
+.tjr-sum .tjr-by{font-size:10px;font-weight:700;color:#1E2761}
+.tjr-s5{background:#E6F4EC;color:#1d5c41}.tjr-s4{background:#EEF6E9}.tjr-s3{background:#FFF7E0}.tjr-s2{background:#FDE2E2;color:#8a1f14}
+.tjr-sum .tjr-total{font-size:15px;background:#EEF3FC}
 .tjr-mtotal{padding:0 8px;font-weight:700;white-space:nowrap}
 .tjr-print-title{display:none}
 .tjr-summary{font-weight:700;margin:8px 0}

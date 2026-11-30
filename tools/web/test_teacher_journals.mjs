@@ -110,3 +110,19 @@ console.log('test_teacher_journals OK');
  if (rows[0].written !== 1 || rows[0].total !== 1 || rows[0].ratePct !== 100 || rows[0].chars !== 2) throw new Error('제외 무시 ' + JSON.stringify(rows[0]));
  console.log('test_teacher_journals include OK');
 }
+
+// 저널 점수 3개 + 합계
+{
+ const {scoreSummary, scoreSummaryCsv} = await import('../../web/assets/teacher-journals-model.js');
+ const mk = (score, written, total, counted = true) => ({key: 'a', label: 'A', status: counted ? 'ready' : 'error', counted, written, total, ratePct: total ? Math.round(written / total * 100) : 0, score});
+ const g = {p1: [mk(5, 9, 10)], p2: [mk(3, 7, 10)], p3: [mk(2, 1, 10)]};
+ let r = scoreSummary(g, {});
+ if (r[0].total !== 10 || r[0].groups.p2.final !== 3) throw new Error('합계 ' + JSON.stringify(r[0]));
+ r = scoreSummary(g, {p3: {a: {score: '4'}}});
+ if (r[0].groups.p3.final !== 4 || r[0].groups.p3.ref !== 2 || r[0].total !== 12) throw new Error('교사 점수 우선');
+ r = scoreSummary({p1: [mk(5, 9, 10)], p2: [mk(null, 0, 0)], p3: [mk(2, 1, 10)]}, {});
+ if (r[0].total !== null) throw new Error('하나라도 없으면 합계 없음');
+ const csv = scoreSummaryCsv(scoreSummary(g, {})).split('\r\n');
+ if (!csv[0].startsWith('학생,Ⅰ·Ⅱ단원 제출') || !csv[0].endsWith('저널 합계') || csv[1] !== 'A,9/10,90%,5,,5,7/10,70%,3,,3,1/10,10%,2,,2,10') throw new Error('CSV ' + csv.join(' / '));
+ console.log('test_teacher_journals summary OK');
+}

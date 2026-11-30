@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits} from './teacher-journals-model.js?v=q153';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv} from './teacher-journals-model.js?v=q154';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -29,19 +29,23 @@ let progressRows = [];
 let entries = new Map();
 let model = null;
 let loading = false;
-let scope = 'p1';
+let scope = 'all';
 let selStudent = '';
 let saved = {};
 let include = {};
 let allSubs = [];
 let activeKeys = new Set();
 let allCounts = [];
+let sumRows = [];
 
 function note(text) { const el = $('tjr-note'); if (el) el.textContent = text || ''; }
 function cards() {
  return sortStudentCards(buildStudentCards({roster: rosterRows, progress: progressRows, classId: classIdValue, topics: [], titles}));
 }
 const storeKey = () => `aipy-journal-check:${DEMO ? 'demo' : classIdValue}:${scope}`;
+function readSavedFor(sc) {
+ try { return JSON.parse(localStorage.getItem(`aipy-journal-check:${DEMO ? 'demo' : classIdValue}:${sc}`) || '{}') || {}; } catch { return {}; }
+}
 function readSaved() {
  try { saved = JSON.parse(localStorage.getItem(storeKey()) || '{}') || {}; } catch { saved = {}; }
 }
@@ -68,6 +72,17 @@ function recompute() {
  allCounts = model ? columnCounts(model, all) : [];
  readInclude();
  subunits = includedSubunits(all, include, activeKeys);
+ sumRows = [];
+ if (model && scope === 'all') {
+  const groupRows = {}, teacher = {};
+  for (const g of SCORE_GROUPS) {
+   const subs = scopeSubunits(model, catalog, g.id);
+   const act = new Set(activeSubunits(model, subs).active.map((x) => x.key));
+   groupRows[g.id] = buildJournalRows(model, includedSubunits(subs, include, act));
+   teacher[g.id] = readSavedFor(g.id);
+  }
+  sumRows = scoreSummary(groupRows, teacher);
+ }
  rows = model ? buildJournalRows(model, subunits) : [];
  readSaved();
  paint();
@@ -162,11 +177,45 @@ function paintMatrix() {
  host.append(table);
 }
 
+// 전체 보기: 저널 점수 3개(Ⅰ·Ⅱ / Ⅲ / Ⅳ, 각 2~5점)와 합계.
+function paintScoreTable(host) {
+ host.append(node('p', 'small', '저널 점수 = 범위마다 교사 점수가 있으면 그 점수, 없으면 제출률 참고 점수입니다. 교사 점수는 각 수행 범위 버튼(수행①·②·③)에서 고릅니다. 반영할 소단원 선택도 그대로 적용됩니다.'));
+ const table = node('table', 'tjr-table tjr-sum');
+ const thead = node('thead');
+ const h1 = node('tr');
+ const th0 = node('th', 'tjr-name', '학생'); th0.rowSpan = 2; h1.append(th0);
+ for (const g of SCORE_GROUPS) { const th = node('th', 'tjr-grp', `${g.label} (2~5점)`); th.colSpan = 3; h1.append(th); }
+ const thT = node('th', 'tjr-grp', '합계'); thT.rowSpan = 2; h1.append(thT);
+ const h2 = node('tr');
+ for (const g of SCORE_GROUPS) h2.append(node('th', 'tjr-num', '제출'), node('th', 'tjr-num', '제출률'), node('th', 'tjr-num', '점수'));
+ thead.append(h1, h2);
+ const tbody = node('tbody');
+ for (const r of sumRows) {
+  const tr = node('tr', r.key === selStudent ? 'is-selected' : '');
+  const th = node('th', 'tjr-name');
+  const open = node('button', 'tjr-open', r.label); open.type = 'button';
+  open.addEventListener('click', () => { selStudent = r.key; paintTable(); paintMatrix(); paintDetail(); $('tjr-detail')?.scrollIntoView({block: 'nearest'}); });
+  th.append(open); tr.append(th);
+  for (const g of SCORE_GROUPS) {
+   const x = r.groups[g.id];
+   if (!r.counted) { const td = node('td', 'tjr-err', r.status === 'error' ? '조회 오류' : '-'); td.colSpan = 3; tr.append(td); continue; }
+   const sc = node('td', `tjr-score tjr-s${x.final == null ? 'n' : x.final}`, x.final == null ? '-' : `${x.final}점`);
+   if (x.teacher != null) { sc.append(node('span', 'tjr-by', ' 교사')); sc.title = `참고 점수 ${x.ref == null ? '-' : x.ref + '점'} → 교사 점수 ${x.teacher}점`; }
+   tr.append(node('td', '', `${x.written}/${x.total}`), node('td', '', `${x.ratePct}%`), sc);
+  }
+  tr.append(node('td', 'tjr-score tjr-total', r.total == null ? '-' : `${r.total}점`));
+  tbody.append(tr);
+ }
+ table.append(thead, tbody);
+ host.append(table);
+}
+
 function paintTable() {
  const host = $('tjr-table');
  host.replaceChildren();
  if (!model) { host.append(node('p', 'small', '불러오는 중입니다…')); return; }
  if (!rows.length) { host.append(node('p', 'small', classIdValue ? '이 반 명단이 없습니다.' : '위에서 반을 먼저 선택하세요.')); return; }
+ if (scope === 'all') { paintScoreTable(host); return; }
  const table = node('table', 'tjr-table');
  const thead = node('thead');
  const hr = node('tr');
@@ -327,7 +376,7 @@ async function start() {
  $('tjr-reload').addEventListener('click', loadClass);
  $('tjr-csv').addEventListener('click', () => {
   if (!rows.length || !window.confirm('학생 개인정보가 포함됩니다. 내려받으시겠습니까?')) return;
-  download(`저널점검_${classIdValue}_${scope}.csv`, withBom(journalsCsv(rows, saved)));
+  download(`저널점검_${classIdValue}_${scope === 'all' ? '저널점수3개' : scope}.csv`, withBom(scope === 'all' ? scoreSummaryCsv(sumRows) : journalsCsv(rows, saved)));
  });
  $('tjr-print').addEventListener('click', () => window.print());
  if (DEMO) { renderDemo(); return; }

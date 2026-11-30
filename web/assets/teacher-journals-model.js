@@ -131,3 +131,45 @@ export function journalsCsv(rows, saved = {}) {
  }
  return lines.join('\r\n');
 }
+
+// 저널 점수 3개(평가계획: Ⅰ·Ⅱ단원 / Ⅲ단원 / Ⅳ단원, 각 2~5점)를 한 표로.
+export const SCORE_GROUPS = [
+ {id: 'p1', label: 'Ⅰ·Ⅱ단원'},
+ {id: 'p2', label: 'Ⅲ단원'},
+ {id: 'p3', label: 'Ⅳ단원'}
+];
+// groupRows: {p1: buildJournalRows 결과, ...}, teacher: {p1: {학생key: {score:'5'..}}, ...}
+// 최종 점수 = 교사 점수가 있으면 그것, 없으면 참고 점수. 합계는 세 점수가 모두 있을 때만.
+export function scoreSummary(groupRows, teacher = {}) {
+ const base = groupRows.p1 || groupRows.p2 || groupRows.p3 || [];
+ return base.map((b, i) => {
+  const groups = {};
+  let sum = 0, complete = true;
+  for (const g of SCORE_GROUPS) {
+   const r = (groupRows[g.id] || [])[i] || {};
+   const t = teacher[g.id] && teacher[g.id][b.key] && teacher[g.id][b.key].score;
+   const tScore = t ? Number(t) : null;
+   const final = tScore != null ? tScore : (r.score == null ? null : r.score);
+   groups[g.id] = {written: r.written || 0, total: r.total || 0, ratePct: r.ratePct || 0, ref: r.score == null ? null : r.score, teacher: tScore, final};
+   if (final == null) complete = false; else sum += final;
+  }
+  return {key: b.key, label: b.label, status: b.status, counted: b.counted, groups, total: complete ? sum : null};
+ });
+}
+
+export function scoreSummaryCsv(rows) {
+ const head = ['학생'];
+ for (const g of SCORE_GROUPS) head.push(`${g.label} 제출`, `${g.label} 제출률`, `${g.label} 참고 점수`, `${g.label} 교사 점수`, `${g.label} 저널 점수`);
+ head.push('저널 합계');
+ const lines = [head.map(csvCell).join(',')];
+ for (const r of rows) {
+  const row = [r.label];
+  for (const g of SCORE_GROUPS) {
+   const x = r.groups[g.id];
+   row.push(r.counted ? `${x.written}/${x.total}` : '', r.counted ? `${x.ratePct}%` : '조회 오류', x.ref == null ? '' : x.ref, x.teacher == null ? '' : x.teacher, x.final == null ? '' : x.final);
+  }
+  row.push(r.total == null ? '' : r.total);
+  lines.push(row.map(csvCell).join(','));
+ }
+ return lines.join('\r\n');
+}
