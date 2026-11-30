@@ -58,10 +58,10 @@ export function buildJournalRows(model, subunits) {
     written.push(s);
     const t = String(c.journal || '').trim();
     chars += t.length;
-    texts.push({key: s.key, title: s.title, text: t});
+    texts.push({key: s.key, short: s.short, title: s.title, text: t});
    } else {
     missing.push(s);
-    texts.push({key: s.key, title: s.title, text: ''});
+    texts.push({key: s.key, short: s.short, title: s.title, text: ''});
    }
   }
   const total = subunits.length;

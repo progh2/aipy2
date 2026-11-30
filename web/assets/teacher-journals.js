@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished} from './teacher-journals-model.js?v=q160';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished} from './teacher-journals-model.js?v=q161';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -279,7 +279,7 @@ function paintDetail() {
  if (!r.counted) { host.append(node('p', 'small', r.status === 'error' ? '조회 오류로 저널을 읽지 못했습니다.' : '아직 불러오지 않았습니다.')); return; }
  host.append(node('p', 'tprog-badges', `작성 ${r.written}/${r.total} · ${r.ratePct}% · ${r.chars}자`));
  for (const t of r.texts) {
-  host.append(node('h4', '', t.title));
+  host.append(node('h4', '', t.short ? `${t.short} ${t.title}` : t.title));
   host.append(t.text ? node('pre', 'answer-value', t.text) : node('p', 'small tjr-none', '미작성'));
  }
 }
