@@ -22,8 +22,8 @@ const node = (tag, cls, text) => {
 
 let catalog = null;
 let titles = {};
-let filter = 'all'; // 보기 방식: all | journal | questions
-let paintedFilter = 'all'; // 지금 화면에 그려진 보기(접힘 상태 기록용)
+let filter = 'journal'; // 보기 방식: all | journal | questions (기본 = 저널)
+let paintedFilter = 'journal'; // 지금 화면에 그려진 보기(접힘 상태 기록용)
 let lastSig = '';
 let openKeys = new Set();
 let scopeKeys = null; // 선생님이 게시한 '점수에 반영할 저널' 소단원 key 목록(없으면 null → 섹션 숨김)
@@ -95,22 +95,16 @@ function paintNotice() {
 function paintSummary(record, sc) {
  const host = $('myrec-summary');
  host.replaceChildren();
- const o = record.overall;
  let jw = 0, jt = 0;
  for (const u of record.units) { const t = unitJournalTotals(u, sc); jw += t.written; jt += t.total; }
- const top = node('div', 'myrec-overall');
- top.append(node('p', 'myrec-rate', `${percent(o.answered, o.questions)}%`), node('p', 'myrec-rate-label', `푼 문제 ${o.answered}/${o.questions}`));
  const top2 = node('div', 'myrec-overall');
  top2.append(node('p', 'myrec-rate', `${percent(jw, jt)}%`), node('p', 'myrec-rate-label', `${sc ? '선생님이 반영하는 저널' : '저널 쓴 소단원'} ${jw}/${jt}`));
- const row = node('div', 'myrec-overall-row');
- row.append(top, top2);
- host.append(row);
+ host.append(top2);
  const grid = node('div', 'myrec-unit-grid');
  for (const u of record.units) {
   const card = node('section', 'myrec-unit-card');
   card.append(node('h3', '', `${UNIT_ROMAN[u.unit] || u.unit} 단원`));
   const t = unitJournalTotals(u, sc);
-  card.append(bar(u.totals.answered, u.totals.questions, '푼 문제'));
   if (t.total) card.append(bar(t.written, t.total, sc ? '반영 저널' : '저널 쓴 소단원'));
   else card.append(node('p', 'small', '이 단원은 반영하는 저널이 없습니다.'));
   grid.append(card);
@@ -122,12 +116,12 @@ function paintTodo(record, sc) {
  const host = $('myrec-todo');
  host.replaceChildren();
  host.append(node('h2', '', '다음에 할 것'));
- const todo = nextTodo(record.units, sc);
+ const todo = sc ? nextTodo(record.units, sc).filter((t) => t.reasons.includes('반영 저널 안 씀')).map((t) => ({...t, reasons: ['저널 안 씀']})) : [];
  if (!todo.length) {
-  host.append(node('p', 'myrec-empty', sc ? '안 푼 문제와 안 쓴 반영 저널이 없습니다.' : '안 푼 문제가 없습니다.'));
+  host.append(node('p', 'myrec-empty', sc ? '선생님이 반영하는 저널을 모두 썼습니다.' : '선생님이 반영할 저널을 아직 정하지 않았습니다.'));
   return;
  }
- host.append(node('p', 'small', `${sc ? '안 푼 문제가 있거나 선생님이 반영하는 저널을 안 쓴' : '안 푼 문제가 있는'} 소단원 ${todo.length}개입니다. 교과서 순서대로 보여 줍니다.`));
+ host.append(node('p', 'small', `선생님이 반영하는 저널 중 아직 안 쓴 소단원 ${todo.length}개입니다. 교과서 순서대로 보여 줍니다.`));
  const make = (items) => {
   const ul = node('ul', 'myrec-todo-list');
   for (const t of items) {
@@ -135,11 +129,6 @@ function paintTodo(record, sc) {
    const a = node('a', 'myrec-todo-link', `${UNIT_ROMAN[t.unit] || t.unit} ${t.title}`);
    a.href = prefix + t.href;
    li.append(a, node('span', 'myrec-todo-why', t.reasons.join(' · ')));
-   if (t.reasons.some((r) => r.startsWith('안 푼'))) {
-    const q = node('a', 'myrec-todo-q', '문제 풀기');
-    q.href = prefix + t.practiceHref;
-    li.append(q);
-   }
    ul.append(li);
   }
   return ul;
@@ -178,7 +167,7 @@ function subunitBlock(sub, sc) {
  const summary = node('summary', 'myrec-sub-sum');
  summary.append(node('span', 'myrec-sub-title', `${sub.short} ${sub.title}`));
  const badges = node('span', 'myrec-badges');
- for (const b of statusBadges(sub, sc).filter((x) => filter === 'journal' ? x.text.startsWith('저널') : filter === 'questions' ? x.text.startsWith('문제') : true)) badges.append(node('span', `answer-status answer-status--${b.tone}`, b.text));
+ for (const b of statusBadges(sub, sc).filter((x) => x.text.startsWith('저널') && filter !== 'questions')) badges.append(node('span', `answer-status answer-status--${b.tone}`, b.text));
  summary.append(badges);
  details.append(summary);
 
@@ -203,7 +192,6 @@ function subunitBlock(sub, sc) {
   } else {
    details.append(node('p', 'myrec-none', '아직 푼 문제가 없습니다.'));
   }
-  if (sub.qUnanswered > 0) details.append(node('p', 'small', `안 푼 문제 ${sub.qUnanswered}개`));
  }
 
  const items = filter === 'all' ? [...sub.taskItems, ...sub.otherItems] : [];
@@ -242,7 +230,7 @@ function paintList(record, sc) {
   details.dataset.key = `unit-${u.unit}`;
   details.open = !openKeys.has(`closed-unit-${u.unit}`);
   const jt = unitJournalTotals(u, sc);
-  details.append(node('summary', 'myrec-unit-sum', `${UNIT_ROMAN[u.unit] || u.unit} 단원 · 문제 ${u.totals.answered}/${u.totals.questions}${jt.total ? ` · 저널 ${jt.written}/${jt.total}` : ''}`));
+  details.append(node('summary', 'myrec-unit-sum', `${UNIT_ROMAN[u.unit] || u.unit} 단원${jt.total ? ` · 저널 ${jt.written}/${jt.total} (${percent(jt.written, jt.total)}%)` : ''}`));
   for (const sub of u.subunits) details.append(subunitBlock(sub, sc));
   details.addEventListener('toggle', () => {
    if (details.open) openKeys.delete(`closed-unit-${u.unit}`); else openKeys.add(`closed-unit-${u.unit}`);
