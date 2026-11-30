@@ -219,6 +219,24 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+    // 교사가 '점수에 반영할 저널' 소단원 목록을 학생 화면에 알려 주는 문서(반당 하나). 예: journalScopes/2-3
+    // 학생은 자기 반 문서만 읽고, 쓰기는 교사만 합니다.
+    function journalScopePayloadOk() {
+      return request.resource.data.keys().hasOnly(['included', 'updatedAt', 'updatedBy'])
+        && request.resource.data.included is list
+        && request.resource.data.included.size() <= 300
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy is string
+        && request.resource.data.updatedBy.size() <= 80;
+    }
+
+    match /journalScopes/{classroom} {
+      allow get: if schoolAccount() && classIdOk(classroom) && classroom == rosterClassId();
+      allow get, list: if isTeacher();
+      allow create, update: if isTeacher() && classIdOk(classroom) && journalScopePayloadOk();
+      allow delete: if isTeacher();
+    }
+
     // 접속·따라가기 상태. 학생은 자기 문서만 쓰고, 반은 명단 값과 같아야 합니다.
     match /presence/{uid} {
       allow get: if owns(uid);

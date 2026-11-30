@@ -2,7 +2,10 @@
    sync.js가 계정 기록과 합쳐 둔 같은 상태를 보여 준다(Firestore를 따로 읽지 않으므로 규칙 변경이
    필요 없고, 다른 학생의 데이터에는 접근할 수 없다). 집계는 my-record-model.js, 답안 줄 렌더링은
    교사 답변 내역과 같은 answer-view.js를 쓴다. */
-import {buildMyRecord, filterRecord, statusBadges, percent, FILTERS} from './my-record-model.js?v=q148';
+import {buildMyRecord, filterRecord, statusBadges, percent, FILTERS, journalScopeGroups} from './my-record-model.js?v=q160';
+import {ready} from './firebase-config.js?v=a144';
+import {load} from './auth.js?v=a144';
+import {classId} from './class-picker.js';
 import {renderAnswerRow} from './answer-view.js?v=q145a';
 import {titlesFromCatalog} from './understanding-model.js';
 import {UNIT_ROMAN} from './board-model.js?v=q135b';
@@ -22,6 +25,14 @@ let titles = {};
 let filter = 'all';
 let lastSig = '';
 let openKeys = new Set();
+let scopeKeys = null; // 선생님이 게시한 '점수에 반영할 저널' 소단원 key 목록(없으면 null → 섹션 숨김)
+let scopeClass = '';
+let scopeFetchedAt = 0;
+const drafts = new Map(); // 소단원 key → 입력 중인 저널(다시 그려도 지워지지 않게)
+let myjMsg = '';
+const myjOpen = new Set();
+let lastRecord = null;
+const DEMO = new URLSearchParams(location.search).get('demo') === '1'; // 미리보기: 가짜 반영 목록(저장은 이 브라우저에만)
 
 function readState() {
  if (window.aipyLearning && typeof window.aipyLearning.getState === 'function') {
@@ -207,6 +218,99 @@ function paintList(record) {
  }
 }
 
+// 선생님이 점수에 반영하는 저널(journalScopes/{반}). 문서가 없거나 읽기 거부면 조용히 숨긴다.
+async function fetchScope() {
+ if (DEMO && catalog) {
+  scopeKeys = Object.entries(catalog.topics || {}).flatMap(([page, list]) => { const m = /unit0([1-4])/.exec(page); return m ? (list || []).filter((r) => r && r.id).slice(0, 4).map((r) => `u${m[1]}-${r.id}`) : []; });
+  paintScope(true); return;
+ }
+ const detail = window.aipyAccount;
+ const cls = signedIn() ? classId(detail && detail.profile) : '';
+ scopeFetchedAt = Date.now();
+ if (!cls || !ready) { scopeKeys = null; scopeClass = ''; paintScope(true); return; }
+ try {
+  const {db, store} = await load();
+  const snap = await store.getDoc(store.doc(db, 'journalScopes', cls));
+  scopeClass = cls;
+  const d = snap.exists() ? snap.data() : null;
+  scopeKeys = d && Array.isArray(d.included) ? d.included.filter((k) => typeof k === 'string') : null;
+ } catch { scopeKeys = null; }
+ paintScope(true);
+}
+
+function saveJournal(sub, value) {
+ const text = String(value || '').trim();
+ const api = window.aipyLearning;
+ if (!text) { myjMsg = '내용을 적은 뒤 저장하세요.'; paintScope(true); return; }
+ if (!api || typeof api.setJournal !== 'function') { myjMsg = '저장 기능을 불러오지 못했습니다. 새로 고침하세요.'; paintScope(true); return; }
+ api.setJournal(`j-u${sub.unit}-${sub.anchor}`, text);
+ drafts.delete(sub.key);
+ const done = async () => {
+  try { if (window.aipySync && typeof window.aipySync.flush === 'function') await window.aipySync.flush(); } catch { /* 자동 동기화가 이어서 처리 */ }
+  const signed = signedIn();
+  myjMsg = `${sub.short} ${sub.title} 저널을 저장했습니다 · ${new Date().toLocaleTimeString('ko-KR', {hour: '2-digit', minute: '2-digit'})}${signed ? ' · 선생님 화면에 반영됩니다' : ' · 이 브라우저에 저장됨'}`;
+  render(true);
+ };
+ done();
+}
+
+function paintScope(force) {
+ const host = $('myj');
+ if (!host) return;
+ if (!force && host.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') return; // 입력 중에는 다시 그리지 않는다
+ const groups = lastRecord && (signedIn() || DEMO) && scopeKeys ? journalScopeGroups(lastRecord, scopeKeys) : [];
+ host.hidden = !groups.length;
+ host.replaceChildren();
+ if (!groups.length) return;
+ host.append(node('h2', '', '선생님이 점수에 반영하는 저널'));
+ host.append(node('p', 'small', '빠진 저널을 여기서 바로 쓰거나 소단원 페이지에서 쓸 수 있습니다. 저장하면 선생님 화면에 반영됩니다.'));
+ for (const g of groups) {
+  const card = node('div', 'myj-group');
+  card.append(node('h3', '', g.label), node('p', 'myj-line', `쓴 저널 ${g.written} / ${g.total} (제출률 ${g.ratePct}%)`));
+  const boxes = node('div', 'myj-boxes');
+  for (const s of g.subs) {
+   const has = s.hasJournal;
+   const b = node('span', `myj-box ${has ? 'is-yes' : 'is-no'}`, `${has ? '○' : '✕'} ${s.short}`);
+   b.title = `${s.short} ${s.title} · ${has ? '썼음' : '아직 안 씀'}`;
+   boxes.append(b);
+  }
+  card.append(boxes);
+  host.append(card);
+ }
+ const missing = groups.flatMap((g) => g.missing);
+ const status = node('p', 'small myj-msg', myjMsg);
+ status.setAttribute('role', 'status');
+ status.setAttribute('aria-live', 'polite');
+ if (!missing.length) {
+  host.append(status, node('p', 'myj-allok', '반영 대상 저널을 모두 썼습니다.'));
+  return;
+ }
+ host.append(node('h3', 'myj-todo-h', `아직 쓰지 않은 저널 ${missing.length}개`), node('p', 'small', '제목을 누르면 입력칸이 열립니다.'), status);
+ const ul = node('ul', 'myj-list');
+ for (const s of missing) {
+  const li = node('li', 'myj-item');
+  const det = node('details', 'myj-det');
+  det.open = myjOpen.has(s.key) || Boolean(drafts.get(s.key));
+  det.addEventListener('toggle', () => { if (det.open) myjOpen.add(s.key); else myjOpen.delete(s.key); });
+  const sum = node('summary', 'myj-sum', `✕ ${s.short} ${s.title}`);
+  const a = node('a', 'myj-link', '소단원 페이지에서 쓰기 →');
+  a.href = prefix + s.href;
+  const ta = node('textarea');
+  ta.rows = 3;
+  ta.value = drafts.get(s.key) || '';
+  ta.placeholder = '오늘 이해한 것 · 막힌 오류와 해결 · 더 해 보고 싶은 것';
+  ta.setAttribute('aria-label', `${s.short} ${s.title} 저널`);
+  ta.addEventListener('input', () => drafts.set(s.key, ta.value));
+  const btn = node('button', 'save-btn', '저장');
+  btn.type = 'button';
+  btn.addEventListener('click', () => saveJournal(s, ta.value));
+  det.append(sum, ta, btn, a);
+  li.append(det);
+  ul.append(li);
+ }
+ host.append(ul);
+}
+
 function collectOpen() {
  for (const d of document.querySelectorAll('#myrec-list details.myrec-sub')) {
   if (d.open) openKeys.add(d.dataset.key); else openKeys.delete(d.dataset.key);
@@ -227,6 +331,8 @@ function render(force) {
  paintTodo(record);
  paintFilters(record);
  paintList(record);
+ lastRecord = record;
+ paintScope(false);
 }
 
 // 인쇄할 때는 접힌 칸을 모두 펼치고, 끝나면 원래대로 되돌린다.
@@ -251,8 +357,11 @@ async function start() {
  }
  $('myrec-print').addEventListener('click', () => window.print());
  render(true);
+ fetchScope();
  document.addEventListener('aipy:learning-ready', () => render(true));
- document.addEventListener('aipy:account', () => render(true));
+ document.addEventListener('aipy:account', () => { render(true); fetchScope(); });
+ if (window.aipyAccount) fetchScope();
+ window.addEventListener('focus', () => { if (Date.now() - scopeFetchedAt > 60000) fetchScope(); });
  // 동기화가 늦게 끝나 상태가 바뀌어도 따라가도록 가볍게 확인한다(바뀔 때만 다시 그림).
  setInterval(() => render(false), 1500);
 }

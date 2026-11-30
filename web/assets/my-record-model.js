@@ -148,3 +148,32 @@ export function statusBadges(sub) {
  out.push({tone: sub.hasJournal ? 'good' : 'muted', text: sub.hasJournal ? '저널 있음' : '저널 없음'});
  return out;
 }
+
+// ── 선생님이 점수에 반영하는 저널(journalScopes) ──
+export const JOURNAL_GROUPS = [
+ {id: 'p1', label: 'Ⅰ·Ⅱ단원', units: [1, 2]},
+ {id: 'p2', label: 'Ⅲ단원', units: [3]},
+ {id: 'p3', label: 'Ⅳ단원', units: [4]}
+];
+
+// record = buildMyRecord 결과, included = 교사가 게시한 소단원 key 목록.
+// 반영 대상 소단원만 묶음(p1·p2·p3)별로 센다. 대상이 없는 묶음은 건너뛴다.
+export function journalScopeGroups(record, included) {
+ const want = new Set(Array.isArray(included) ? included.filter((k) => typeof k === 'string') : []);
+ const groups = [];
+ for (const g of JOURNAL_GROUPS) {
+  const subs = [];
+  for (const u of (record && record.units) || []) {
+   if (!g.units.includes(u.unit)) continue;
+   for (const s of u.subunits) if (want.has(s.key)) subs.push(s);
+  }
+  if (!subs.length) continue;
+  const written = subs.filter((s) => s.hasJournal).length;
+  groups.push({
+   id: g.id, label: g.label, subs, written, total: subs.length,
+   ratePct: Math.round((written / subs.length) * 100),
+   missing: subs.filter((s) => !s.hasJournal)
+  });
+ }
+ return groups;
+}

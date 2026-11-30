@@ -577,3 +577,28 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
  .tjr-matrix .tjr-col{min-width:16px}
  .tjr-matrix .tjr-open{font-size:8px}
 }
+
+/* 학생 내 기록: 선생님이 점수에 반영하는 저널 */
+.myj{background:#fff;border:1px solid #cfd8ea;border-radius:10px;padding:16px 18px;margin:0 0 22px}
+.myj h2{margin:0 0 6px}
+.myj-group{margin:12px 0}
+.myj-group h3{margin:0 0 2px;font-size:15px}
+.myj-line{margin:0 0 6px;font-weight:700}
+.myj-boxes{display:flex;flex-wrap:wrap;gap:4px}
+.myj-box{display:inline-block;min-width:44px;padding:3px 8px;border-radius:5px;font-size:12.5px;font-weight:700;text-align:center;border:1px solid}
+.myj-box.is-yes{background:#e6f5ec;color:#1e6b46;border-color:#8cc9a6}
+.myj-box.is-no{background:#fdeaea;color:#a12a22;border-color:#e3a5a0}
+.myj-todo-h{margin:16px 0 4px;font-size:15px}
+.myj-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:12px}
+.myj-item{display:grid;gap:6px}
+.myj-link{font-weight:700}
+.myj-item textarea{width:100%;box-sizing:border-box}
+.myj-item .save-btn{justify-self:start}
+.myj-msg{color:var(--teal)}
+.myj-allok{font-weight:700;color:#1e6b46}
+
+.myj-det{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fff}
+.myj-det>summary{cursor:pointer;font-weight:700;color:#8a1f14}
+.myj-det[open]>summary{margin-bottom:6px}
+.myj-det .myj-link{display:inline-block;margin-left:10px;font-size:13px}
+.myj-list{list-style:none;padding:0;display:grid;gap:6px}

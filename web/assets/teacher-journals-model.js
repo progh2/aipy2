@@ -173,3 +173,26 @@ export function scoreSummaryCsv(rows) {
  }
  return lines.join('\r\n');
 }
+
+// ── 학생 화면에 반영(journalScopes/{반}) ──
+// 모든 소단원(allSubs: 1~4단원 전체) 중 지금 교사 선택으로 반영되는 key 목록(교과서 순서).
+export function effectiveIncludedKeys(allSubs, include, activeKeys) {
+ return includedSubunits(allSubs, include, activeKeys).map((s) => s.key);
+}
+
+// 게시된 목록과 현재 선택 비교: {same, added(새로 반영), removed(빠짐)}
+export function publishDiff(current, published) {
+ const cur = new Set(current || []);
+ const pub = new Set(published || []);
+ const added = [...cur].filter((k) => !pub.has(k));
+ const removed = [...pub].filter((k) => !cur.has(k));
+ return {same: !added.length && !removed.length, added, removed};
+}
+
+// 게시된 목록에서 이 컴퓨터의 include 맵 만들기(게시된 것 true, 나머지 소단원 false).
+export function includeFromPublished(allSubs, publishedKeys) {
+ const pub = new Set(publishedKeys || []);
+ const out = {};
+ for (const s of allSubs || []) out[s.key] = pub.has(s.key);
+ return out;
+}

@@ -82,4 +82,16 @@ const real = JSON.parse(fs.readFileSync(new URL('../../web/data/catalog.json', i
 const r = buildMyRecord({}, real);
 eq(r.units.length, 4, 'real units');
 eq(r.overall.questions, real.questions.length, 'real question total');
+{
+ const {journalScopeGroups} = await import('../../web/assets/my-record-model.js');
+ const cat = {topics: {'units/unit01/index.html': [{id: 'a', title: 'A', short: '01'}, {id: 'b', title: 'B', short: '02'}], 'units/unit03/index.html': [{id: 'c', title: 'C', short: '01'}], 'units/unit04/index.html': [{id: 'd', title: 'D', short: '01'}]}, questions: []};
+ const rec = buildMyRecord({journals: {'j-u1-a': '썼다', 'j-u4-d': '썼다'}}, cat);
+ const g = journalScopeGroups(rec, ['u1-a', 'u1-b', 'u3-c', 'u4-d', 'x']);
+ eq(g.map((x) => x.id).join(), 'p1,p2,p3', 'group ids');
+ eq(g[0].written + '/' + g[0].total + '/' + g[0].ratePct, '1/2/50', 'p1 counts');
+ eq(g[0].missing.map((s) => s.key).join(), 'u1-b', 'p1 missing');
+ eq(g[1].written + '/' + g[1].ratePct, '0/0', 'p2');
+ eq(journalScopeGroups(rec, ['u3-c']).map((x) => x.id).join(), 'p2', 'only included groups');
+ eq(journalScopeGroups(rec, null).length, 0, 'no scope');
+}
 console.log('PASS test_my_record');

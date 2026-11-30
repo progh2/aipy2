@@ -85,6 +85,7 @@ students/{uid}/submissions/{과제id}    제출 소스·입력·채점 결과·�
 assignments/{과제id}                   과제 정의: 대상 문제·예제, 반, 기간, 공개 여부
 progress/{uid}                        반별 집계용 요약 (단원 완료·문항 시도/정답·이해도 맵·updatedAt)
 sessions/{학년}-{반}                   수업 세션(반당 하나). 예: sessions/2-3
+journalScopes/{학년}-{반}              점수에 반영할 저널 소단원 목록(교사 쓰기, 해당 반 학생 읽기)
 presence/{uid}                        접속·따라가기 상태(90초 하트비트)
 helpRequests/{요청id}                  도움 요청(학생 생성·취소, 교사 해결)
 feedback/{uid}_{주제id}                어려워요 한 줄 코멘트 (progress와 분리)

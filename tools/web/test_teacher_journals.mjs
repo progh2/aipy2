@@ -126,3 +126,19 @@ console.log('test_teacher_journals OK');
  if (!csv[0].startsWith('학생,Ⅰ·Ⅱ단원 제출') || !csv[0].endsWith('저널 합계') || csv[1] !== 'A,9/10,90%,5,,5,7/10,70%,3,,3,1/10,10%,2,,2,10') throw new Error('CSV ' + csv.join(' / '));
  console.log('test_teacher_journals summary OK');
 }
+
+// 학생 화면 반영(journalScopes)
+{
+ const {effectiveIncludedKeys, publishDiff, includeFromPublished} = await import('../../web/assets/teacher-journals-model.js');
+ const subs = [{key: 'u1-a'}, {key: 'u1-b'}, {key: 'u3-c'}];
+ const act = new Set(['u1-a']);
+ const eff = effectiveIncludedKeys(subs, {'u3-c': true}, act);
+ if (eff.join() !== 'u1-a,u3-c') throw new Error('유효 목록 ' + eff);
+ if (!publishDiff(eff, ['u3-c', 'u1-a']).same) throw new Error('순서 무관 동일');
+ const d = publishDiff(['u1-a', 'u1-b'], ['u1-a', 'u3-c']);
+ if (d.same || d.added.join() !== 'u1-b' || d.removed.join() !== 'u3-c') throw new Error('diff ' + JSON.stringify(d));
+ if (!publishDiff([], null).same) throw new Error('빈 값');
+ const inc = includeFromPublished(subs, ['u1-b']);
+ if (JSON.stringify(inc) !== JSON.stringify({'u1-a': false, 'u1-b': true, 'u3-c': false})) throw new Error('include 복원');
+ console.log('test_teacher_journals publish OK');
+}

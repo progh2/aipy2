@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv} from './teacher-journals-model.js?v=q154';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished} from './teacher-journals-model.js?v=q160';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -37,6 +37,8 @@ let allSubs = [];
 let activeKeys = new Set();
 let allCounts = [];
 let sumRows = [];
+let published = null; // {keys, at} 또는 null(없음/읽기 실패)
+let publishing = false;
 
 function note(text) { const el = $('tjr-note'); if (el) el.textContent = text || ''; }
 function cards() {
@@ -282,7 +284,76 @@ function paintDetail() {
  }
 }
 
+// 학생 화면 반영(journalScopes/{반}): 1~4단원 전체 소단원 기준 현재 선택.
+function effectiveNow() {
+ if (!model || !catalog) return null;
+ const all = scopeSubunits(model, catalog, 'all');
+ const act = new Set(activeSubunits(model, all).active.map((x) => x.key));
+ return {all, keys: effectiveIncludedKeys(all, include, act)};
+}
+function paintPublish() {
+ const btn = $('tjr-publish'), st = $('tjr-publish-status');
+ if (!btn || !st) return;
+ if (DEMO) { btn.disabled = true; st.textContent = '데모에서는 학생 화면에 반영하지 않습니다.'; return; }
+ const eff = effectiveNow();
+ btn.disabled = publishing || !classIdValue || !eff;
+ if (!classIdValue) { st.textContent = '반을 고르면 학생에게 보이는 상태를 확인합니다.'; return; }
+ const when = published && published.at ? published.at.toLocaleString('ko-KR') : '';
+ if (!published) {
+  st.textContent = eff ? '아직 학생 화면에 반영하지 않았습니다.' : '아직 반영하지 않았거나 읽지 못했습니다. [불러오기] 후 반영할 수 있습니다.';
+  return;
+ }
+ const base = `마지막 반영 ${when} · ${published.keys.length}개`;
+ if (!eff) { st.textContent = base; return; }
+ st.textContent = publishDiff(eff.keys, published.keys).same ? `${base} · 현재 선택과 같습니다.` : `${base} · 선택이 바뀌었습니다 — 다시 반영하세요.`;
+}
+async function readPublished() {
+ published = null;
+ if (DEMO || !classIdValue || !ready) { paintPublish(); return; }
+ const wanted = classIdValue;
+ try {
+  const {db, store} = await load();
+  const snap = await store.getDoc(store.doc(db, 'journalScopes', wanted));
+  if (wanted !== classIdValue) return;
+  if (snap.exists()) {
+   const d = snap.data() || {};
+   const at = d.updatedAt && typeof d.updatedAt.toDate === 'function' ? d.updatedAt.toDate() : null;
+   published = {keys: Array.isArray(d.included) ? d.included.filter((k) => typeof k === 'string') : [], at};
+  }
+ } catch (error) { console.warn('[teacher-journals] journalScopes 읽기', error); }
+ paintPublish();
+ initFromPublished();
+}
+// 이 컴퓨터에 선택이 없고 게시된 선택이 있으면 그대로 가져온다(다른 컴퓨터와 같은 선택).
+function initFromPublished() {
+ if (!published || DEMO || Object.keys(include).length) return;
+ const eff = effectiveNow();
+ if (!eff || !eff.all.length) return;
+ include = includeFromPublished(eff.all, published.keys);
+ writeInclude();
+ recompute();
+}
+async function publishNow() {
+ const eff = effectiveNow();
+ if (DEMO || !eff || !classIdValue || publishing) return;
+ publishing = true; paintPublish();
+ const st = $('tjr-publish-status');
+ try {
+  const {db, store} = await load();
+  const email = (window.aipyAccount && window.aipyAccount.user && window.aipyAccount.user.email) || '';
+  await store.setDoc(store.doc(db, 'journalScopes', classIdValue), {included: eff.keys, updatedAt: store.serverTimestamp(), updatedBy: email});
+  published = {keys: eff.keys, at: new Date()};
+ } catch (error) {
+  console.error('[teacher-journals] 반영', error);
+  publishing = false; paintPublish();
+  st.textContent = '반영하지 못했습니다. 규칙이 게시되지 않았거나 권한이 없을 수 있습니다.';
+  return;
+ }
+ publishing = false; paintPublish();
+}
+
 function paint() {
+ paintPublish();
  $('tjr-demo').hidden = !DEMO;
  paintScopes();
  $('tjr-print-title').textContent = `${DEMO ? '[데모] ' : ''}저널 점검 — ${classIdValue ? `${classIdValue}반` : ''} ${scopeLabel()}`;
@@ -333,6 +404,7 @@ async function loadClass() {
  } finally {
   loading = false;
   recompute();
+  initFromPublished();
  }
 }
 
@@ -379,6 +451,7 @@ async function start() {
   download(`저널점검_${classIdValue}_${scope === 'all' ? '저널점수3개' : scope}.csv`, withBom(scope === 'all' ? scoreSummaryCsv(sumRows) : journalsCsv(rows, saved)));
  });
  $('tjr-print').addEventListener('click', () => window.print());
+ $('tjr-publish')?.addEventListener('click', publishNow);
  if (DEMO) { renderDemo(); return; }
  if (!ready) note('로그인 설정이 없어 불러올 수 없습니다.');
  const onClass = (detail) => {
@@ -387,6 +460,8 @@ async function start() {
   classIdValue = id; entries = new Map(); rosterRows = []; progressRows = []; selStudent = '';
   recompute();
   if (id) note('[불러오기]를 누르면 이 반의 저널을 읽어 옵니다.');
+  published = null;
+  readPublished();
  };
  document.addEventListener('aipy:class', (e) => onClass(e.detail));
  if (window.aipyClass) onClass(window.aipyClass);

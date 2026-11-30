@@ -98,7 +98,7 @@ function applyRemote(next){
 }
 let lastError='';
 function rememberError(text){lastError=typeof text==='string'?text.replace(/\s+/g,' ').trim().slice(0,300):'';}
-window.aipyLearning={ready:false,key:KEY,saveLocal(){save('leave');},saveLocalQuiet(){save('quiet');},getState(){return state;},applyRemote,onLocalChange:null,selectExample(){},currentExample(){return null;},lastError(){return lastError;},lastCheck:null};
+window.aipyLearning={ready:false,key:KEY,saveLocal(){save('leave');},saveLocalQuiet(){save('quiet');},getState(){return state;},setJournal(key,value){if(typeof key!=='string'||!key)return;state.journals[key]=String(value==null?'':value);save('journal');},applyRemote,onLocalChange:null,selectExample(){},currentExample(){return null;},lastError(){return lastError;},lastCheck:null};
 window.addEventListener('pagehide',()=>{try{window.aipyLearning.saveLocal();}catch{}});
 function download(name,content,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=node('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 async function copy(text){try{await navigator.clipboard.writeText(text);toast('복사했습니다.');}catch{const area=node('textarea');area.value=text;document.body.append(area);area.select();const ok=document.execCommand('copy');area.remove();toast(ok?'복사했습니다.':'복사가 제한되었습니다. 코드를 선택하여 복사하세요.');}}
