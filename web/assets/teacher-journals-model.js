@@ -6,26 +6,23 @@ import {countable, withBom} from './teacher-progress-model.js?v=q149';
 export {withBom, countable};
 
 export const SCOPES = [
- {id: 'p1', label: '수행① (Ⅱ GUI)'},
- {id: 'p2', label: '수행② (Ⅲ 머신러닝)'},
- {id: 'p3', label: '수행③ (Ⅳ 01 컴퓨터 비전 개요)'},
+ {id: 'p1', label: '수행① 저널 (Ⅰ·Ⅱ단원)'},
+ {id: 'p2', label: '수행② 저널 (Ⅲ단원)'},
+ {id: 'p3', label: '수행③ 저널 (Ⅳ단원)'},
  {id: 'all', label: '전체'}
 ];
 
-// 수행③ 범위 규칙: catalog.progress['4'].lessons 각 소단원의 mid(중단원 순번)가 0인 것 =
-// 「Ⅳ 01 컴퓨터 비전 개요」(교과서 134~146쪽: cv-overview, cv-pixels, cv-pipeline).
-// mid 1 = 02 라이브러리 활용, mid 2 = 복습·추가 실습은 제외한다.
-export function scopeAnchors(catalog, scopeId) {
- if (scopeId !== 'p3') return null;
- const lessons = catalog && catalog.progress && catalog.progress['4'] && catalog.progress['4'].lessons;
- return (lessons || []).filter((l) => l.mid === 0).map((l) => l.id);
+// 저널 점수 범위(2026-11-30 교사 지정): 수행① = Ⅰ·Ⅱ단원 합산, 수행② = Ⅲ단원, 수행③ = Ⅳ단원 전체.
+// 단원 안에서 수업하지 않은 소단원은 '점수에 반영할 저널' 체크로 뺀다. 소단원 단위 제한은 없다.
+export function scopeAnchors() {
+ return null;
 }
 
 // 범위에 속한 소단원 목록: [{key, unit, anchor, title, short}] (교과서 순서)
 export function scopeSubunits(model, catalog, scopeId) {
  const out = [];
  const anchors = scopeAnchors(catalog, scopeId);
- const want = {p1: [2], p2: [3], p3: [4], all: null}[scopeId];
+ const want = {p1: [1, 2], p2: [3], p3: [4], all: null}[scopeId];
  for (const u of (model && model.units) || []) {
   if (want && !want.includes(u.unit)) continue;
   for (const s of u.subunits) {
@@ -36,15 +33,16 @@ export function scopeSubunits(model, catalog, scopeId) {
  return out;
 }
 
-// 참고 점수. 작성률(0~100) 기준: >=80 → 5, >=50 → 4, >0 → 3, 0 → 2(최하점).
+// 참고 점수 = 평가계획 '저널 기록·제출 충실도'의 제출률 기준: 90% 이상 5, 80% 이상 4, 70% 이상 3, 70% 미만 2(최하점).
+// 기록 수준(구체적·성찰·단순 요약·형식적)은 교사가 내용을 보고 교사 점수에서 조정한다.
 export function referenceScore(ratePct) {
- if (ratePct >= 80) return 5;
- if (ratePct >= 50) return 4;
- if (ratePct > 0) return 3;
+ if (ratePct >= 90) return 5;
+ if (ratePct >= 80) return 4;
+ if (ratePct >= 70) return 3;
  return 2;
 }
 
-export const SCORE_RULE_TEXT = '참고 점수: 작성률 80% 이상 5점, 50% 이상 4점, 0% 초과 3점, 0%(미접속·기록 없음 포함) 2점(최하점). 조회 오류는 점수 없음. 최종 점수는 교사가 정합니다.';
+export const SCORE_RULE_TEXT = '참고 점수(평가계획 저널 기록·제출 충실도의 제출률 기준): 제출률 90% 이상 5점, 80% 이상 4점, 70% 이상 3점, 70% 미만 2점(미제출·백지·미응시 포함). 기록 수준(구체적·성찰 / 단순 요약 / 형식적)은 저널 내용을 보고 교사 점수에서 정합니다. 제출률 = 점수에 반영할 저널 중 쓴 비율. 조회 오류는 점수 없음.';
 
 // 학생별 행. 조회 오류·대기 학생은 counted=false, score=null.
 export function buildJournalRows(model, subunits) {
@@ -75,7 +73,7 @@ export function buildJournalRows(model, subunits) {
    written: written.length, total, ratePct, chars,
    missing: missing.map((s) => `${s.short} ${s.title}`), texts,
    missingShort: missing.map((s) => String(s.short)),
-   score: counted ? referenceScore(exact) : null
+   score: counted && total ? referenceScore(exact) : null
   });
  }
  return rows;
@@ -90,6 +88,17 @@ export function activeSubunits(model, subunits) {
   (students.some((st) => st.cells[s.key] && st.cells[s.key].hasJournal) ? active : skipped).push(s);
  }
  return {active, skipped};
+}
+
+// 교사가 고른 반영 여부. include = {소단원 key: true|false} (교사가 바꾼 것만 저장).
+// 저장된 값이 없으면 기본값 = 반에서 한 명이라도 쓴 소단원(activeKeys)만 반영.
+// 반영하지 않기로 한 소단원은 학생이 썼더라도 작성 수·작성률·점수에서 무시한다.
+export function isIncluded(key, include, activeKeys) {
+ const v = include ? include[key] : undefined;
+ return typeof v === 'boolean' ? v : Boolean(activeKeys && activeKeys.has(key));
+}
+export function includedSubunits(subunits, include, activeKeys) {
+ return (subunits || []).filter((s) => isIncluded(s.key, include, activeKeys));
 }
 
 // 소단원별 반 작성 인원(조회 가능한 학생 기준).

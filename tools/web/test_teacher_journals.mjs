@@ -34,45 +34,47 @@ const entries = new Map([
 const model = buildClassProgress(cards, entries, catalog);
 
 // 범위 필터
-eq(scopeSubunits(model, catalog, 'p1').map((s) => s.key), ['u2-g1', 'u2-g2'], '수행① = 2단원 전체');
+eq(scopeSubunits(model, catalog, 'p1').map((s) => s.key), ['u1-a1', 'u2-g1', 'u2-g2'], '수행① = 1·2단원 합산');
 eq(scopeSubunits(model, catalog, 'p2').map((s) => s.key), ['u3-m1'], '수행② = 3단원 전체');
-eq(scopeSubunits(model, catalog, 'p3').map((s) => s.key), ['u4-cv-overview', 'u4-cv-pixels'], '수행③ = Ⅳ 01(mid 0)만');
+eq(scopeSubunits(model, catalog, 'p3').map((s) => s.key), ['u4-cv-overview', 'u4-cv-pixels', 'u4-cv-libraries', 'u4-cv-project'], '수행③ = 4단원 전체');
 eq(scopeSubunits(model, catalog, 'all').length, 8, '전체');
 eq(scopeAnchors(catalog, 'p1'), null, '수행① 앵커 제한 없음');
 
 // 점수 경계
-eq([100, 80, 79, 50, 49, 1, 0].map(referenceScore), [5, 5, 4, 4, 3, 3, 2], '점수 경계');
-eq(referenceScore((4 / 5) * 100), 5, '4/5=80% → 5');
-eq(referenceScore((1 / 3) * 100), 3, '1/3 → 3');
+eq([100, 90, 89.9, 80, 79.9, 70, 69.9, 1, 0].map(referenceScore), [5, 5, 4, 4, 3, 3, 2, 2, 2], '점수 경계(90/80/70)');
+eq(referenceScore((9 / 10) * 100), 5, '9/10=90% → 5');
+eq(referenceScore((4 / 5) * 100), 4, '4/5=80% → 4');
+eq(referenceScore((7 / 10) * 100), 3, '7/10=70% → 3');
+eq(referenceScore((2 / 3) * 100), 2, '2/3 → 2');
 
 // 학생별 행
 const p1 = buildJournalRows(model, scopeSubunits(model, catalog, 'p1'));
-eq(p1.map((r) => [r.written, r.total, r.ratePct, r.chars, r.score]), [[2, 2, 100, 8, 5], [1, 2, 50, 1, 4], [0, 2, 0, 0, null], [0, 2, 0, 0, 2], [0, 2, 0, 0, 2]], '수행① 행');
-eq(p1[1].missing, ['2.2 GUI2'], '미작성 소단원');
+eq(p1.map((r) => [r.written, r.total, r.ratePct, r.chars, r.score]), [[2, 3, 67, 8, 2], [1, 3, 33, 1, 2], [0, 3, 0, 0, null], [0, 3, 0, 0, 2], [0, 3, 0, 0, 2]], '수행① 행');
+eq(p1[1].missing, ['1.1 가', '2.2 GUI2'], '미작성 소단원');
 eq(p1[2].counted, false, '오류 학생 제외');
 const p3 = buildJournalRows(model, scopeSubunits(model, catalog, 'p3'));
-eq(p3.map((r) => [r.written, r.score]), [[2, 5], [0, 2], [0, null], [0, 2], [0, 2]], '수행③ 행(b의 02 저널은 범위 밖)');
+eq(p3.map((r) => [r.written, r.total, r.score]), [[2, 4, 2], [1, 4, 2], [0, 4, null], [0, 4, 2], [0, 4, 2]], '수행③ 행(4단원 전체)');
 const all = buildJournalRows(model, scopeSubunits(model, catalog, 'all'));
 eq(all[0].written, 5, '전체 작성 수');
 eq(all[0].texts.filter((t) => t.text).length, 5, '패널용 본문');
 
 // 요약
-eq(summarize(p1), {size: 5, counted: 4, writers: 2, avgRate: 38}, '요약');
+eq(summarize(p1), {size: 5, counted: 4, writers: 2, avgRate: 25}, '요약');
 eq(summarize([]), {size: 0, counted: 0, writers: 0, avgRate: 0}, '빈 요약');
 
 // CSV
 const csv = journalsCsv(p1, {a: {checked: true, score: '5'}, b: {checked: false, score: ''}}).split('\r\n');
 eq(csv[0], '학생,작성 수,대상 수,작성률,총 글자 수,참고 점수,교사 확인,교사 점수,미작성 소단원', 'CSV 머리');
-eq(csv[1], '20301 가,2,2,100%,8,5,O,5,', 'CSV 행 1');
-eq(csv[2], '"20302 ""나"", 다",1,2,50%,1,4,,,2.2 GUI2', 'CSV 이스케이프');
-eq(csv[3], '20303 오류,,2,조회 오류,,,,,', 'CSV 오류 행');
-eq(csv[4], '20304 미접속,0,2,0%,0,2,,,2.1 GUI1; 2.2 GUI2', 'CSV 미접속');
+eq(csv[1], '20301 가,2,3,67%,8,2,O,5,1.1 가', 'CSV 행 1');
+eq(csv[2], '"20302 ""나"", 다",1,3,33%,1,2,,,1.1 가; 2.2 GUI2', 'CSV 이스케이프');
+eq(csv[3], '20303 오류,,3,조회 오류,,,,,', 'CSV 오류 행');
+eq(csv[4], '20304 미접속,0,3,0%,0,2,,,1.1 가; 2.1 GUI1; 2.2 GUI2', 'CSV 미접속');
 eq(withBom('x').charCodeAt(0), 0xFEFF, 'BOM');
 
 // 실제 catalog.json 수행③ 규칙
 try {
  const real = JSON.parse(readFileSync(new URL('../../web/data/catalog.json', import.meta.url), 'utf8'));
- eq(scopeAnchors(real, 'p3'), ['cv-overview', 'cv-pixels', 'cv-pipeline'], '실제 catalog 수행③');
+ eq(scopeAnchors(real, 'p3'), null, '소단원 단위 제한 없음');
 } catch (e) { if (e.code !== 'ENOENT') throw e; }
 console.log('test_teacher_journals OK');
 
@@ -91,4 +93,20 @@ console.log('test_teacher_journals OK');
  const c = columnCounts(model, subs);
  if (c[0].written !== 1 || c[0].n !== 2 || c[1].written !== 0) throw new Error('columnCounts ' + JSON.stringify(c));
  console.log('test_teacher_journals active OK');
+}
+
+// 교사 반영 선택: 저장값 우선, 없으면 반에서 쓴 것만
+{
+ const {isIncluded, includedSubunits} = await import('../../web/assets/teacher-journals-model.js');
+ const subs = [{key: 'x'}, {key: 'y'}, {key: 'z'}];
+ const act = new Set(['x', 'y']);
+ if (includedSubunits(subs, {}, act).map((s) => s.key).join() !== 'x,y') throw new Error('기본값은 쓴 것만');
+ if (includedSubunits(subs, {y: false, z: true}, act).map((s) => s.key).join() !== 'x,z') throw new Error('교사 선택 우선');
+ if (isIncluded('q', undefined, null) !== false) throw new Error('빈 입력');
+ // 제외한 소단원은 학생이 썼어도 무시: buildJournalRows는 넘긴 소단원만 센다
+ const {buildJournalRows} = await import('../../web/assets/teacher-journals-model.js');
+ const model = {units: [], students: [{key: 'a', label: 'A', status: 'ready', cells: {x: {hasJournal: true, journal: 'aa'}, y: {hasJournal: true, journal: 'b'}}}]};
+ const rows = buildJournalRows(model, includedSubunits(subs, {y: false}, act));
+ if (rows[0].written !== 1 || rows[0].total !== 1 || rows[0].ratePct !== 100 || rows[0].chars !== 2) throw new Error('제외 무시 ' + JSON.stringify(rows[0]));
+ console.log('test_teacher_journals include OK');
 }

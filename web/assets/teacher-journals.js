@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts} from './teacher-journals-model.js?v=q151';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits} from './teacher-journals-model.js?v=q153';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -32,8 +32,10 @@ let loading = false;
 let scope = 'p1';
 let selStudent = '';
 let saved = {};
-let onlyDone = true;
-let skipped = [];
+let include = {};
+let allSubs = [];
+let activeKeys = new Set();
+let allCounts = [];
 
 function note(text) { const el = $('tjr-note'); if (el) el.textContent = text || ''; }
 function cards() {
@@ -46,6 +48,14 @@ function readSaved() {
 function writeSaved() {
  try { localStorage.setItem(storeKey(), JSON.stringify(saved)); } catch { note('이 브라우저에 저장하지 못했습니다.'); }
 }
+// 반영 여부는 반 단위로 저장(범위를 바꿔도 같은 소단원은 같은 선택).
+const includeKey = () => `aipy-journal-include:${DEMO ? 'demo' : classIdValue}`;
+function readInclude() {
+ try { include = JSON.parse(localStorage.getItem(includeKey()) || '{}') || {}; } catch { include = {}; }
+}
+function writeInclude() {
+ try { localStorage.setItem(includeKey(), JSON.stringify(include)); } catch { note('이 브라우저에 저장하지 못했습니다.'); }
+}
 function scopeLabel() { return (SCOPES.find((s) => s.id === scope) || SCOPES[0]).label; }
 
 let subunits = [];
@@ -53,9 +63,11 @@ let rows = [];
 function recompute() {
  model = catalog ? buildClassProgress(cards(), entries, catalog) : null;
  const all = model ? scopeSubunits(model, catalog, scope) : [];
- const act = activeSubunits(model, all);
- skipped = onlyDone ? act.skipped : [];
- subunits = onlyDone ? act.active : all;
+ allSubs = all;
+ activeKeys = new Set(activeSubunits(model, all).active.map((x) => x.key));
+ allCounts = model ? columnCounts(model, all) : [];
+ readInclude();
+ subunits = includedSubunits(all, include, activeKeys);
  rows = model ? buildJournalRows(model, subunits) : [];
  readSaved();
  paint();
@@ -80,13 +92,37 @@ function paintSummary() {
   : '';
 }
 
+function paintInclude() {
+ const host = $('tjr-include');
+ const info = $('tjr-include-info');
+ host.replaceChildren();
+ if (!model || !allSubs.length) { info.textContent = ''; return; }
+ const off = allSubs.filter((x) => !isIncluded(x.key, include, activeKeys));
+ info.textContent = `반영 ${allSubs.length - off.length}개 / 제외 ${off.length}개` + (off.length ? ` (제외: ${off.map((x) => x.short).join(', ')})` : '');
+ allSubs.forEach((x, i) => {
+  const on = isIncluded(x.key, include, activeKeys);
+  const c = allCounts[i] || {written: 0, n: 0};
+  const lab = node('label', `tjr-chip${on ? ' is-on' : ''}${c.written ? '' : ' is-empty'}`);
+  lab.title = `${x.short} ${x.title} · 반 작성 ${c.written}/${c.n}명${c.written ? '' : ' (아무도 안 씀)'}`;
+  const cb = node('input'); cb.type = 'checkbox'; cb.checked = on;
+  cb.setAttribute('aria-label', `${x.short} ${x.title} 반영`);
+  cb.addEventListener('change', () => { include[x.key] = cb.checked; writeInclude(); recompute(); });
+  lab.append(cb, node('span', 'tjr-chip-no', String(x.short)), node('span', 'tjr-chip-n', `${c.written}명`));
+  host.append(lab);
+ });
+}
+function setAllInclude(mode) {
+ for (const x of allSubs) {
+  if (mode === 'auto') delete include[x.key];
+  else include[x.key] = mode === 'all';
+ }
+ writeInclude(); recompute();
+}
+
 function paintMatrix() {
  const host = $('tjr-matrix');
- const sk = $('tjr-skipped');
  host.replaceChildren();
- sk.textContent = !model ? '' : skipped.length
-  ? `반 전체에서 아무도 쓰지 않아 수업에서 안 한 것으로 보고 뺀 소단원 ${skipped.length}개: ${skipped.map((s) => s.short).join(', ')}`
-  : (onlyDone ? '뺀 소단원 없음 — 범위 안의 소단원을 모두 한 명 이상 썼습니다.' : '모든 소단원을 표시합니다(아무도 안 쓴 소단원 포함).');
+ paintInclude();
  if (!model || !rows.length) return;
  if (!subunits.length) { host.append(node('p', 'small', '이 범위에서 저널을 쓴 학생이 아직 없습니다.')); return; }
  const counts = columnCounts(model, subunits);
@@ -154,7 +190,7 @@ function paintTable() {
    tr.append(td, node('td', '', '-'));
   } else {
    tr.append(node('td', '', `${r.written} / ${r.total}`), node('td', '', `${r.ratePct}%`), node('td', '', String(r.chars)),
-    Object.assign(node('td', 'tjr-missing-col', r.missing.length ? r.missingShort.join(', ') : '없음'), {title: r.missing.join('\n')}), node('td', 'tjr-score', `${r.score}점`));
+    Object.assign(node('td', 'tjr-missing-col', r.missing.length ? r.missingShort.join(', ') : '없음'), {title: r.missing.join('\n')}), node('td', 'tjr-score', r.score == null ? '-' : `${r.score}점`));
   }
   const cur = saved[r.key] || {};
   const tdC = node('td');
@@ -280,8 +316,9 @@ function renderDemo() {
 async function start() {
  if (!$('tjr-table')) return;
  $('tjr-rule').textContent = SCORE_RULE_TEXT;
- const od = $('tjr-only-done');
- if (od) { od.checked = onlyDone; od.addEventListener('change', () => { onlyDone = od.checked; recompute(); }); }
+ $('tjr-inc-auto')?.addEventListener('click', () => setAllInclude('auto'));
+ $('tjr-inc-all')?.addEventListener('click', () => setAllInclude('all'));
+ $('tjr-inc-none')?.addEventListener('click', () => setAllInclude('none'));
  try {
   catalog = await (await fetch(`${prefix}data/catalog.json`)).json();
   const {titlesFromCatalog} = await import('./understanding-model.js');

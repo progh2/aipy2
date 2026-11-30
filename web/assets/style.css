@@ -503,9 +503,19 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
 
 /* 교사용 저널 점검(teacher/journals.html) — 버튼·배너는 tprog-* 재사용 */
 .admin-page.tjr-page{max-width:none;padding-left:max(3%,calc((100vw - 1400px)/2));padding-right:max(3%,calc((100vw - 1400px)/2))}
-.tjr-only{display:block;margin:10px 0 4px;font-size:14px;font-weight:700}
+.tjr-include-box{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0 14px;background:#fafbfd}
+.tjr-include-box h3{font-size:16px;margin:0 0 4px}
+.tjr-include-info{font-weight:700;color:var(--ink,#1E2761)}
+.tjr-chips{display:flex;flex-wrap:wrap;gap:5px}
+.tjr-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:8px;border:1px solid #cfd6e3;background:#eef0f4;color:#6b7280;font-size:13px;cursor:pointer;user-select:none}
+.tjr-chip input{margin:0}
+.tjr-chip .tjr-chip-no{font-weight:800}
+.tjr-chip .tjr-chip-n{font-size:11px}
+.tjr-chip:not(.is-on) .tjr-chip-no{text-decoration:line-through}
+.tjr-chip.is-on{background:#E6F4EC;border-color:#2E7D5B;color:#1d5c41}
+.tjr-chip.is-empty .tjr-chip-n{color:#C0392B;font-weight:700}
 .tjr-matrix-wrap{overflow-x:auto}
-.tjr-matrix{border-collapse:separate;border-spacing:2px;font-size:11px}
+.tjr-matrix{border-collapse:separate;border-spacing:2px;font-size:11px;width:auto}
 .tjr-matrix th{font-weight:700;padding:2px 4px;white-space:nowrap}
 .tjr-matrix .tjr-col{min-width:29px;text-align:center;padding:2px 0}
 .tjr-matrix .tjr-mcount th{font-weight:500;color:var(--muted);font-size:11px}
@@ -556,7 +566,8 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
  .tjr-print-only{display:inline}
  .admin-page.tjr-page{padding:0}
  .tjr-matrix-card{border:0;padding:0;break-inside:avoid}
- .tjr-matrix-card>p:not(#tjr-skipped){display:none}
+ .tjr-matrix-card>p{display:none}
+ .tjr-include-box .small:not(.tjr-include-info),.tjr-include-box .tprog-actions,.tjr-chips{display:none}
  .tjr-matrix{font-size:8px;border-spacing:1px}
  .tjr-box{width:16px;height:14px;font-size:9px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
  .tjr-matrix .tjr-col{min-width:16px}
