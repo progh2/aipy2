@@ -281,3 +281,17 @@ eq(correctedNow(tieNow, 5000), tieNow + 5000, 'correctedNow adds stored offset')
 eq(correctedNow(tieNow, undefined), tieNow, 'correctedNow no-op without stored offset');
 
 console.log('PASS: sync-model helpers');
+
+// 저널 마감: 병합 결과의 저널 키만 클라우드 값으로 고정
+{
+ const {freezeJournals, isFrozenJournalKey, JOURNAL_DEADLINE_MS} = await import('../../web/assets/sync-model.js');
+ if (JOURNAL_DEADLINE_MS !== Date.UTC(2026, 11, 5, 4, 0, 0)) throw new Error('deadline = 12/5 13:00 KST');
+ if (!isFrozenJournalKey('j-u3-ml-overview') || !isFrozenJournalKey('u2-learn') || isFrozenJournalKey('d-u1-overview-1') || isFrozenJournalKey('p-ex1')) throw new Error('key rule');
+ const st = {journals: {'j-u1-a': '새로 고침', 'j-u1-b': '로컬만', 'd-u1-a-1': '직접', 'u1-learn': 'x'}, times: {journals: {'j-u1-a': 9, 'j-u1-b': 9, 'd-u1-a-1': 9, 'u1-learn': 9}}};
+ const cloud = {journals: {'j-u1-a': '원래', 'u1-next': '클라우드'}, times: {journals: {'j-u1-a': 1, 'u1-next': 2}}};
+ freezeJournals(st, cloud);
+ const want = {'j-u1-a': '원래', 'd-u1-a-1': '직접', 'u1-next': '클라우드'};
+ if (JSON.stringify(Object.keys(st.journals).sort()) !== JSON.stringify(Object.keys(want).sort()) || Object.entries(want).some(([k, v]) => st.journals[k] !== v)) throw new Error('freeze ' + JSON.stringify(st.journals));
+ if (st.times.journals['j-u1-a'] !== 1 || st.times.journals['d-u1-a-1'] !== 9 || 'j-u1-b' in st.times.journals) throw new Error('freeze times ' + JSON.stringify(st.times.journals));
+ console.log('test_sync_model freeze OK');
+}

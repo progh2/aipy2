@@ -98,7 +98,7 @@ function applyRemote(next){
 }
 let lastError='';
 function rememberError(text){lastError=typeof text==='string'?text.replace(/\s+/g,' ').trim().slice(0,300):'';}
-window.aipyLearning={ready:false,key:KEY,saveLocal(){save('leave');},saveLocalQuiet(){save('quiet');},getState(){return state;},setJournal(key,value){if(typeof key!=='string'||!key)return;state.journals[key]=String(value==null?'':value);save('journal');},applyRemote,onLocalChange:null,selectExample(){},currentExample(){return null;},lastError(){return lastError;},lastCheck:null};
+window.aipyLearning={ready:false,key:KEY,saveLocal(){save('leave');},saveLocalQuiet(){save('quiet');},getState(){return state;},setJournal(key,value){if(typeof key!=='string'||!key)return false;if(isJournalKey(key)&&journalsClosed())return false;state.journals[key]=String(value==null?'':value);save('journal');return true;},journalsClosed(){return journalsClosed();},get journalDeadline(){return JOURNAL_DEADLINE;},applyRemote,onLocalChange:null,selectExample(){},currentExample(){return null;},lastError(){return lastError;},lastCheck:null};
 window.addEventListener('pagehide',()=>{try{window.aipyLearning.saveLocal();}catch{}});
 function download(name,content,type='text/plain;charset=utf-8'){const url=URL.createObjectURL(new Blob([content],{type}));const a=node('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);}
 async function copy(text){try{await navigator.clipboard.writeText(text);toast('복사했습니다.');}catch{const area=node('textarea');area.value=text;document.body.append(area);area.select();const ok=document.execCommand('copy');area.remove();toast(ok?'복사했습니다.':'복사가 제한되었습니다. 코드를 선택하여 복사하세요.');}}
@@ -168,7 +168,20 @@ $$('[data-clear]').forEach(b=>b.addEventListener('click',()=>{if(confirm('이 �
  box._paintComplete=showCompletion;
  showCompletion();box.addEventListener('change',()=>{state.complete[box.dataset.complete]=box.checked;save('complete');updateProgress();showCompletion();renderRailTodo();});
 });
-$$('[data-journal]').forEach(area=>{area.value=state.journals[area.dataset.journal]||'';area.addEventListener('input',()=>{state.journals[area.dataset.journal]=area.value;save('journal');});attachSaveControl(area);});
+/* 저널 마감(2026-12-05 토 13:00 KST). 소단원 저널(j-u{n}-…)과 단원 저널(u{n}-learn/error/next)만 잠근다.
+   '직접 해 보세요'·예측 등 다른 입력은 그대로 둔다. 기기 시계는 sync.js가 저장한 서버 시각 오차(aipy-clock-offset-v1)로 보정한다. */
+const JOURNAL_DEADLINE=Date.parse('2026-12-05T13:00:00+09:00');
+function isJournalKey(k){return typeof k==='string'&&(/^j-u\d+-/.test(k)||/^u\d+-(learn|error|next)$/.test(k));}
+function journalNow(){let off=0;try{const o=JSON.parse(localStorage.getItem('aipy-clock-offset-v1')||'null');if(o&&Number.isFinite(Number(o.offset)))off=Number(o.offset);}catch{}return Date.now()+off;}
+function journalsClosed(){return journalNow()>=JOURNAL_DEADLINE;}
+function lockJournalArea(area){
+ if(!area||!isJournalKey(area.dataset.journal)||!journalsClosed()||area.readOnly)return;
+ area.readOnly=true;area.classList.add('journal-closed');
+ area.insertAdjacentElement('beforebegin',node('p','journal-closed-note','저널은 12월 5일(토) 13:00에 마감되어 더 이상 쓰거나 고칠 수 없습니다.'));
+ const sc=area.nextElementSibling;if(sc&&sc.classList.contains('save-control'))sc.hidden=true;
+}
+$$('[data-journal]').forEach(area=>{area.value=state.journals[area.dataset.journal]||'';area.addEventListener('input',()=>{const k=area.dataset.journal;if(isJournalKey(k)&&journalsClosed()){area.value=state.journals[k]||'';lockJournalArea(area);return;}state.journals[k]=area.value;save('journal');});attachSaveControl(area);lockJournalArea(area);});
+setInterval(()=>{if(journalsClosed())$$('[data-journal]').forEach(lockJournalArea);},30000);
 /* 직접 해 보세요 제출(#132). 항목 textarea는 이미 위 [data-journal]로 자동 저장·동기화된다.
    여기서는 "제출" 버튼 하나만 더한다: d-{key}-submitted 저널 키에 ISO 시각을 남기고,
    제출 뒤 답을 고치면(같은 브라우저에 한해) '수정됨' 표시로 되돌린다. 수정 여부 자체는

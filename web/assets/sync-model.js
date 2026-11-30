@@ -465,3 +465,24 @@ export function resolveClockOffset(storedOffset) {
 export function correctedNow(rawNow, storedOffset) {
  return Number(rawNow) + resolveClockOffset(storedOffset);
 }
+
+// 저널 마감(2026-12-05 토 13:00 KST). firestore.rules가 이 시각부터 저널 키 변경을 거부하므로,
+// 마감 뒤 저장할 때는 병합 결과의 저널 키를 클라우드 값으로 되돌린다(로컬에서 바뀐 저널은 버림).
+// 이렇게 해야 다른 입력(문제 답·코드 등)의 동기화가 막히지 않는다.
+export const JOURNAL_DEADLINE_MS = Date.parse('2026-12-05T13:00:00+09:00');
+export function isFrozenJournalKey(key) {
+ return typeof key === 'string' && (/^j-u\d+-/.test(key) || /^u\d+-(learn|error|next)$/.test(key));
+}
+export function freezeJournals(state, cloud) {
+ const out = state;
+ const lj = out.journals || (out.journals = {});
+ const cj = (cloud && cloud.journals) || {};
+ const lt = (out.times && out.times.journals) || null;
+ const ct = (cloud && cloud.times && cloud.times.journals) || {};
+ for (const key of new Set([...Object.keys(lj), ...Object.keys(cj)])) {
+  if (!isFrozenJournalKey(key)) continue;
+  if (Object.prototype.hasOwnProperty.call(cj, key)) lj[key] = cj[key]; else delete lj[key];
+  if (lt) { if (ct[key] != null) lt[key] = ct[key]; else delete lt[key]; }
+ }
+ return out;
+}

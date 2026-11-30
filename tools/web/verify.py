@@ -1051,6 +1051,14 @@ assert (WEB/'teacher/progress.html').is_file() and 'teacher-progress.js' in (WEB
 assert "id: 'progress'" in teacher_shell_js,'teacher-shell.js 내비게이션에 반별 입력 현황 메뉴가 없음'
 assert 'progress.html' in (WEB/'teacher/index.html').read_text(),'교사 요약 화면에 반별 입력 현황 링크가 없음'
 assert 'journals.html' in (WEB/'teacher/index.html').read_text(),'교사 요약 화면에 저널 점검 링크가 없음'
+# 저널 마감 규칙: catalog의 모든 소단원 저널 키(j-u{n}-{id})와 단원 저널 키가 firestore.rules 목록에 있어야 한다.
+_rules=(ROOT/'firebase/firestore.rules').read_text() if (ROOT/'firebase/firestore.rules').exists() else ''
+if _rules:
+    _cat=json.loads((WEB/'data/catalog.json').read_text())
+    _need=[f"j-u{re.search(r'unit0([1-4])',pg).group(1)}-{r['id']}" for pg,rows in _cat['topics'].items() if re.search(r'unit0([1-4])',pg) for r in (rows or []) if r and r.get('id')]
+    _need+=[f"u{u}-{k}" for u in range(1,5) for k in ('learn','error','next')]
+    _miss=[k for k in _need if f"'{k}'" not in _rules]
+    assert not _miss, f'firestore.rules 저널 마감 목록에 빠진 키: {_miss[:5]}'
 assert (WEB/'teacher/journals.html').is_file() and 'teacher-journals.js' in (WEB/'teacher/journals.html').read_text(),'teacher/journals.html이 생성되지 않음'
 assert "id: 'journals'" in teacher_shell_js,'teacher-shell.js 내비게이션에 저널 점검 메뉴가 없음'
 assert "id: 'achievement'" in teacher_shell_js,'teacher-shell.js 내비게이션에 성취수준 메뉴가 없음'

@@ -609,3 +609,8 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
 .myrec-teacher-view .myrec-notice{background:#EEF3FC;border:1px solid #c9d6f2;padding:10px 12px;border-radius:8px}
 
 .myrec-overall-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+
+.journal-closed{background:#f3f4f6;color:#374151}
+.journal-closed-note{margin:4px 0;font-size:13px;font-weight:700;color:#8a1f14}
+.myj-closed{color:#8a1f14;font-weight:700}
+.tjr-box.is-late{box-shadow:inset 0 0 0 2px #E67E22}

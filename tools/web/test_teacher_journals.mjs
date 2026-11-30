@@ -153,3 +153,13 @@ console.log('test_teacher_journals OK');
  if (s[0].uid !== 'U1') throw new Error('summary uid');
  console.log('test_teacher_journals uid OK');
 }
+
+// 마감 뒤 시각 표시
+{
+ const {lateJournalKeys, JOURNAL_DEADLINE_MS} = await import('../../web/assets/teacher-journals-model.js');
+ const d = {times: {journals: {'j-u1-a': JOURNAL_DEADLINE_MS + 1, 'j-u1-b': JOURNAL_DEADLINE_MS - 1, 'd-u1-a-1': JOURNAL_DEADLINE_MS + 9}}};
+ const s = lateJournalKeys(d);
+ if (s.size !== 1 || !s.has('u1-a')) throw new Error('late ' + [...s]);
+ if (lateJournalKeys(null).size !== 0) throw new Error('late null');
+ console.log('test_teacher_journals late OK');
+}

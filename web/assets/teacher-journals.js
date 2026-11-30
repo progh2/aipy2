@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished} from './teacher-journals-model.js?v=q162';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished, lateJournalKeys} from './teacher-journals-model.js?v=q165';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -136,6 +136,12 @@ function setAllInclude(mode) {
  writeInclude(); recompute();
 }
 
+// 마감 뒤 시각으로 기록된 저널(동기화 항목 시각 기준). 서버 규칙이 마감 뒤 변경을 막으므로 보통은 없다. 표시만 한다.
+function lateOf(r) {
+ const e = r && r.uid ? entries.get(r.uid) : null;
+ return lateJournalKeys(e && e.status === 'ready' ? e.data : null);
+}
+
 function paintMatrix() {
  const host = $('tjr-matrix');
  host.replaceChildren();
@@ -168,8 +174,9 @@ function paintMatrix() {
     const has = Boolean(st && st.cells[s.key] && st.cells[s.key].hasJournal);
     cls = has ? 'is-yes' : 'is-no'; mark = has ? '○' : '✕'; tip = has ? '씀' : '안 씀';
    }
-   const td = node('td', `tjr-box ${cls}`, mark);
-   td.title = `${r.label} · ${s.short} ${s.title} · ${tip}`;
+   const late = r.counted && lateOf(r).has(s.key);
+   const td = node('td', `tjr-box ${cls}${late ? ' is-late' : ''}`, late ? `${mark}!` : mark);
+   td.title = `${r.label} · ${s.short} ${s.title} · ${tip}${late ? ' · ⚠ 마감(12/5 13:00) 뒤 시각으로 기록됨' : ''}`;
    tr.append(td);
   }
   tr.append(node('td', 'tjr-mtotal', r.counted ? `${r.written}/${r.total}` : '-'));
@@ -290,7 +297,7 @@ function paintDetail() {
  if (!r.counted) { host.append(node('p', 'small', r.status === 'error' ? '조회 오류로 저널을 읽지 못했습니다.' : '아직 불러오지 않았습니다.')); return; }
  host.append(node('p', 'tprog-badges', `작성 ${r.written}/${r.total} · ${r.ratePct}% · ${r.chars}자`));
  for (const t of r.texts) {
-  host.append(node('h4', '', t.short ? `${t.short} ${t.title}` : t.title));
+  host.append(node('h4', '', (t.short ? `${t.short} ${t.title}` : t.title) + (lateOf(r).has(t.key) ? ' ⚠ 마감 뒤 시각으로 기록됨' : '')));
   host.append(t.text ? node('pre', 'answer-value', t.text) : node('p', 'small tjr-none', '미작성'));
  }
 }

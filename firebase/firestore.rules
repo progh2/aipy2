@@ -110,7 +110,89 @@ service cloud.firestore {
       // 학습 기록 미러: localStorage의 complete/answers/journals/projects(+ last)를 그대로 담습니다.
       // 항목별 시각은 times, 문서 시각은 updatedAt. 키 제한을 두지 않아 문항·주제가 늘어도 규칙을 고치지 않습니다.
       match /state/{docId} {
-        allow read, write: if owns(uid);
+      // 저널 마감(2026-12-05 토 13:00 KST = 04:00 UTC). 이 시각부터 아래 저널 키(소단원 저널 j-u…, 단원 저널 u…-learn/error/next)는
+      // 서버에서 추가·수정·삭제할 수 없습니다. 다른 입력(문제 답·코드·직접 해 보세요·예측)은 그대로 저장됩니다.
+      // 목록은 data/catalog.json의 소단원에서 만든 것이며 tools/web/verify.py가 빠진 키가 없는지 검사합니다.
+      function journalKeys() {
+        return [
+        'j-u1-datetime',
+        'j-u1-define',
+        'j-u1-entrypoint',
+        'j-u1-imports',
+        'j-u1-math',
+        'j-u1-os-sys',
+        'j-u1-overview',
+        'j-u1-packages',
+        'j-u1-project',
+        'j-u1-random',
+        'j-u1-review',
+        'j-u1-thirdparty',
+        'j-u2-events',
+        'j-u2-layout',
+        'j-u2-libraries',
+        'j-u2-memo',
+        'j-u2-project',
+        'j-u2-review',
+        'j-u2-ui',
+        'j-u2-widgets',
+        'j-u3-ml-classification',
+        'j-u3-ml-cluster',
+        'j-u3-ml-libraries',
+        'j-u3-ml-methods',
+        'j-u3-ml-metrics',
+        'j-u3-ml-overview',
+        'j-u3-ml-preprocess',
+        'j-u3-ml-process',
+        'j-u3-ml-project',
+        'j-u3-ml-regression',
+        'j-u3-ml-selection',
+        'j-u3-ml-terms',
+        'j-u3-ml-use',
+        'j-u4-cv-features',
+        'j-u4-cv-filters',
+        'j-u4-cv-haar',
+        'j-u4-cv-io',
+        'j-u4-cv-libraries',
+        'j-u4-cv-overview',
+        'j-u4-cv-pipeline',
+        'j-u4-cv-pixels',
+        'j-u4-cv-project',
+        'j-u4-cv-transform',
+        'j-u4-cv-yolo',
+        'u1-error',
+        'u1-learn',
+        'u1-next',
+        'u2-error',
+        'u2-learn',
+        'u2-next',
+        'u3-error',
+        'u3-learn',
+        'u3-next',
+        'u4-error',
+        'u4-learn',
+        'u4-next'
+        ];
+      }
+
+      function journalsFrozen() {
+        return request.time >= timestamp.date(2026, 12, 5) + duration.value(4, 'h');
+      }
+
+      // 새 문서(create)에는 마감 뒤 저널 키를 넣지 못합니다.
+      function journalCreateOk() {
+        return !journalsFrozen()
+          || !request.resource.data.get('journals', {}).keys().hasAny(journalKeys());
+      }
+
+      // 기존 문서(update)에서는 마감 뒤 저널 키를 추가·수정·삭제하지 못합니다.
+      function journalUpdateOk() {
+        return !journalsFrozen()
+          || !request.resource.data.get('journals', {}).diff(resource.data.get('journals', {})).affectedKeys().hasAny(journalKeys());
+      }
+
+        allow read, delete: if owns(uid);
+        allow create: if owns(uid) && journalCreateOk();
+        allow update: if owns(uid) && journalUpdateOk();
         allow read: if isTeacher();
       }
 

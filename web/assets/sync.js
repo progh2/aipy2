@@ -8,8 +8,9 @@ import {
  progressFields, statePayload, cloudToState, cloneState, projectPreview, emptyState,
  projectConflictSignature, CLOCK_OFFSET_KEY, SYNC_PENDING_KEY,
  estimateClockOffset, shouldRefreshClockOffset, shouldApplyClockOffset, resolveClockOffset,
- correctedNow as correctedNowPure
-} from './sync-model.js?v=m125';
+ correctedNow as correctedNowPure,
+ JOURNAL_DEADLINE_MS, freezeJournals
+} from './sync-model.js?v=q165';
 
 const node = (tag, cls, text) => {
  const el = document.createElement(tag);
@@ -210,6 +211,8 @@ function flush() {
  return runFlush();
 }
 
+let forceFreeze = false; // 마감 직후 기기 시계가 조금 늦어 거부되면 저널을 고정해 한 번 더 저장한다
+
 async function runFlush() {
  clearTimeout(idleTimer);
  const local = stampNow(pendingKind || 'save');
@@ -230,6 +233,7 @@ async function runFlush() {
    applyRememberedChoices(local, cloud);
    const merged = mergeStates(local, cloud, choices, correctedNow());
    if (merged.unresolved.length) return {merged, wrote: false};
+   if (forceFreeze || correctedNow() >= JOURNAL_DEADLINE_MS) freezeJournals(merged.state, cloud);
    const payload = statePayload(merged.state);
    payload.updatedAt = store.serverTimestamp();
    tx.set(stateRef, payload);
@@ -254,6 +258,11 @@ async function runFlush() {
  } catch (error) {
   console.warn('[sync]', error);
   const denied = error && (error.code === 'permission-denied' || /permission/i.test(String(error.message || '')));
+  if (denied && !forceFreeze && correctedNow() >= JOURNAL_DEADLINE_MS - 15 * 60 * 1000) {
+   forceFreeze = true;
+   finishWriting();
+   return runFlush();
+  }
   setStatus('error', denied ? '로그인은 유지됩니다. 저장 권한이 없어 이 브라우저에만 기록합니다.' : '네트워크를 확인하세요. 학습은 이 브라우저에서 이어집니다.');
  } finally {
   finishWriting();

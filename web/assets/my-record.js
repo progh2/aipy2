@@ -34,6 +34,9 @@ let myjMsg = '';
 const myjOpen = new Set();
 let lastRecord = null;
 const DEMO = new URLSearchParams(location.search).get('demo') === '1';
+// 저널 마감(12/5 토 13:00). 판단은 app.js(aipyLearning.journalsClosed, 서버 시각 보정)에 맡긴다.
+const journalsClosed = () => Boolean(window.aipyLearning && typeof window.aipyLearning.journalsClosed === 'function' && window.aipyLearning.journalsClosed());
+const DEADLINE_TEXT = '12월 5일(토) 13:00';
 // 교사 보기: my.html?student={uid} — 교사가 학생 화면을 읽기 전용으로 본다(students/{uid} 읽기는 교사·본인만 허용).
 const VIEW_UID = new URLSearchParams(location.search).get('student') || '';
 let viewState = null;   // 불러온 학생 기록
@@ -261,6 +264,7 @@ async function fetchScope() {
 }
 
 function saveJournal(sub, value) {
+ if (journalsClosed()) { myjMsg = `저널은 ${DEADLINE_TEXT}에 마감되어 저장할 수 없습니다.`; paintScope(true); return; }
  const text = String(value || '').trim();
  const api = window.aipyLearning;
  if (!text) { myjMsg = '내용을 적은 뒤 저장하세요.'; paintScope(true); return; }
@@ -285,7 +289,9 @@ function paintScope(force) {
  host.replaceChildren();
  if (!groups.length) return;
  host.append(node('h2', '', '선생님이 점수에 반영하는 저널'));
- host.append(node('p', 'small', VIEW_UID ? '교사 보기에서는 학생이 보는 화면을 그대로 보여 주며, 입력칸은 표시하지 않습니다.' : '빠진 저널을 여기서 바로 쓰거나 소단원 페이지에서 쓸 수 있습니다. 저장하면 선생님 화면에 반영됩니다.'));
+ const closed = journalsClosed();
+ host.append(node('p', `small${closed ? ' myj-closed' : ''}`, closed ? `저널은 ${DEADLINE_TEXT}에 마감되었습니다. 이제 쓰거나 고칠 수 없습니다.` : `저널 마감: ${DEADLINE_TEXT}까지 쓰고 고칠 수 있습니다.`));
+ host.append(node('p', 'small', VIEW_UID ? '교사 보기에서는 학생이 보는 화면을 그대로 보여 주며, 입력칸은 표시하지 않습니다.' : closed ? '아래는 마감 때까지 쓴 결과입니다.' : '빠진 저널을 여기서 바로 쓰거나 소단원 페이지에서 쓸 수 있습니다. 저장하면 선생님 화면에 반영됩니다.'));
  for (const g of groups) {
   const card = node('div', 'myj-group');
   card.append(node('h3', '', g.label), node('p', 'myj-line', `쓴 저널 ${g.written} / ${g.total} (제출률 ${g.ratePct}%)`));
@@ -307,8 +313,8 @@ function paintScope(force) {
   host.append(status, node('p', 'myj-allok', '반영 대상 저널을 모두 썼습니다.'));
   return;
  }
- if (VIEW_UID) {
-  host.append(node('h3', 'myj-todo-h', `아직 쓰지 않은 저널 ${missing.length}개`));
+ if (VIEW_UID || closed) {
+  host.append(node('h3', 'myj-todo-h', closed ? `마감 때 쓰지 않은 저널 ${missing.length}개` : `아직 쓰지 않은 저널 ${missing.length}개`));
   const ul0 = node('ul', 'myj-list');
   for (const s of missing) ul0.append(node('li', 'myj-ro', `✕ ${s.short} ${s.title}`));
   host.append(ul0);
@@ -350,7 +356,7 @@ function collectOpen() {
 function render(force) {
  if (!catalog) return;
  const state = readState();
- const sig = JSON.stringify([state.answers, state.journals, signedIn(), scopeKeys, filter]);
+ const sig = JSON.stringify([state.answers, state.journals, signedIn(), scopeKeys, filter, journalsClosed()]);
  if (!force && sig === lastSig) return;
  lastSig = sig;
  collectOpen();
