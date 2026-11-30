@@ -13,6 +13,37 @@ export const FILTERS = [
  {id: 'wrong', label: '틀린 문제 다시 보기'}
 ];
 
+// 소단원별 기록 보기 방식(2026-12-01): 완료 체크는 쓰지 않는다.
+export const VIEWS = [
+ {id: 'all', label: '전체'},
+ {id: 'journal', label: '저널'},
+ {id: 'questions', label: '문제 풀기'}
+];
+
+// 교사가 게시한 '점수에 반영할 저널' 목록 → Set. 게시 전(null)이면 모든 소단원의 저널을 보여 준다.
+export function scopeSet(included) {
+ return Array.isArray(included) ? new Set(included.filter((k) => typeof k === 'string')) : null;
+}
+export function inScope(sub, scope) {
+ return !scope || scope.has(sub.key);
+}
+
+// 보기 방식에 맞는 소단원만 남긴다. 저널 = 반영 대상 소단원, 문제 풀기 = 문제가 있는 소단원.
+export function viewRecord(record, view, scope = null) {
+ const units = [];
+ for (const u of (record && record.units) || []) {
+  const subunits = u.subunits.filter((s) => view === 'journal' ? inScope(s, scope) : view === 'questions' ? s.qTotal > 0 : true);
+  if (subunits.length) units.push({...u, subunits});
+ }
+ return units;
+}
+
+// 단원의 반영 대상 저널 수(쓴 것/대상).
+export function unitJournalTotals(unit, scope = null) {
+ const subs = ((unit && unit.subunits) || []).filter((s) => inScope(s, scope));
+ return {written: subs.filter((s) => s.hasJournal).length, total: subs.length};
+}
+
 function map(value) {
  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
@@ -87,7 +118,7 @@ export function buildMyRecord(state, catalog) {
    taskItems,
    otherItems
   };
-  sub.needsWork = !sub.done || sub.qUnanswered > 0;
+  sub.needsWork = sub.qUnanswered > 0;
   unit.subunits.push(sub);
   const tot = unit.totals;
   tot.topics += 1;
@@ -105,15 +136,16 @@ export function buildMyRecord(state, catalog) {
   !units.some((u) => u.subunits.some((s) => s.taskItems.length || s.otherItems.length))};
 }
 
-// 안 한 소단원(완료 체크 안 함 또는 안 푼 문제 있음)을 교과서 순서대로 모은다.
-export function nextTodo(units) {
+// 할 일(안 푼 문제, 반영 대상인데 안 쓴 저널)이 남은 소단원을 교과서 순서대로 모은다. 완료 체크는 보지 않는다.
+// scope가 없으면(교사가 반영 저널을 게시하기 전) 저널은 할 일로 세지 않는다.
+export function nextTodo(units, scope = null) {
  const list = [];
  for (const u of units || []) {
   for (const s of u.subunits) {
-   if (!s.needsWork) continue;
    const reasons = [];
-   if (!s.done) reasons.push('완료 체크 안 함');
    if (s.qUnanswered > 0) reasons.push(`안 푼 문제 ${s.qUnanswered}개`);
+   if (scope && scope.has(s.key) && !s.hasJournal) reasons.push('반영 저널 안 씀');
+   if (!reasons.length) continue;
    list.push({unit: s.unit, anchor: s.anchor, title: s.title, href: s.href, practiceHref: s.practiceHref, done: s.done, reasons});
   }
  }
@@ -142,10 +174,10 @@ export function percent(part, whole) {
 }
 
 // 인쇄·화면 공용 상태 배지 문구.
-export function statusBadges(sub) {
- const out = [{tone: sub.done ? 'good' : 'warn', text: sub.done ? '완료' : '완료 안 함'}];
+export function statusBadges(sub, scope = null) {
+ const out = [];
  if (sub.qTotal > 0) out.push({tone: sub.qUnanswered === 0 ? 'good' : 'muted', text: `문제 ${sub.qAnswered}/${sub.qTotal}`});
- out.push({tone: sub.hasJournal ? 'good' : 'muted', text: sub.hasJournal ? '저널 있음' : '저널 없음'});
+ if (inScope(sub, scope)) out.push({tone: sub.hasJournal ? 'good' : 'warn', text: sub.hasJournal ? '저널 있음' : '저널 없음'});
  return out;
 }
 

@@ -2,7 +2,7 @@
    sync.js가 계정 기록과 합쳐 둔 같은 상태를 보여 준다(Firestore를 따로 읽지 않으므로 규칙 변경이
    필요 없고, 다른 학생의 데이터에는 접근할 수 없다). 집계는 my-record-model.js, 답안 줄 렌더링은
    교사 답변 내역과 같은 answer-view.js를 쓴다. */
-import {buildMyRecord, filterRecord, statusBadges, percent, FILTERS, journalScopeGroups} from './my-record-model.js?v=q160';
+import {buildMyRecord, statusBadges, percent, VIEWS, viewRecord, scopeSet, unitJournalTotals, nextTodo, journalScopeGroups} from './my-record-model.js?v=q163';
 import {ready} from './firebase-config.js?v=a144';
 import {load} from './auth.js?v=a144';
 import {classId} from './class-picker.js';
@@ -22,7 +22,8 @@ const node = (tag, cls, text) => {
 
 let catalog = null;
 let titles = {};
-let filter = 'all';
+let filter = 'all'; // 보기 방식: all | journal | questions
+let paintedFilter = 'all'; // 지금 화면에 그려진 보기(접힘 상태 기록용)
 let lastSig = '';
 let openKeys = new Set();
 let scopeKeys = null; // 선생님이 게시한 '점수에 반영할 저널' 소단원 key 목록(없으면 null → 섹션 숨김)
@@ -91,32 +92,42 @@ function paintNotice() {
  }
 }
 
-function paintSummary(record) {
+function paintSummary(record, sc) {
  const host = $('myrec-summary');
  host.replaceChildren();
  const o = record.overall;
+ let jw = 0, jt = 0;
+ for (const u of record.units) { const t = unitJournalTotals(u, sc); jw += t.written; jt += t.total; }
  const top = node('div', 'myrec-overall');
- top.append(node('p', 'myrec-rate', `${o.rate}%`), node('p', 'myrec-rate-label', `전체 진행률 (완료 체크한 소단원 ${o.done}/${o.topics})`));
- host.append(top);
+ top.append(node('p', 'myrec-rate', `${percent(o.answered, o.questions)}%`), node('p', 'myrec-rate-label', `푼 문제 ${o.answered}/${o.questions}`));
+ const top2 = node('div', 'myrec-overall');
+ top2.append(node('p', 'myrec-rate', `${percent(jw, jt)}%`), node('p', 'myrec-rate-label', `${sc ? '선생님이 반영하는 저널' : '저널 쓴 소단원'} ${jw}/${jt}`));
+ const row = node('div', 'myrec-overall-row');
+ row.append(top, top2);
+ host.append(row);
  const grid = node('div', 'myrec-unit-grid');
  for (const u of record.units) {
   const card = node('section', 'myrec-unit-card');
   card.append(node('h3', '', `${UNIT_ROMAN[u.unit] || u.unit} 단원`));
-  card.append(bar(u.totals.done, u.totals.topics, '완료 체크'), bar(u.totals.answered, u.totals.questions, '푼 문제'), bar(u.totals.journals, u.totals.topics, '저널 쓴 소단원'));
+  const t = unitJournalTotals(u, sc);
+  card.append(bar(u.totals.answered, u.totals.questions, '푼 문제'));
+  if (t.total) card.append(bar(t.written, t.total, sc ? '반영 저널' : '저널 쓴 소단원'));
+  else card.append(node('p', 'small', '이 단원은 반영하는 저널이 없습니다.'));
   grid.append(card);
  }
  host.append(grid);
 }
 
-function paintTodo(record) {
+function paintTodo(record, sc) {
  const host = $('myrec-todo');
  host.replaceChildren();
  host.append(node('h2', '', '다음에 할 것'));
- if (!record.todo.length) {
-  host.append(node('p', 'myrec-empty', '남은 소단원이 없습니다. 모두 완료했습니다.'));
+ const todo = nextTodo(record.units, sc);
+ if (!todo.length) {
+  host.append(node('p', 'myrec-empty', sc ? '안 푼 문제와 안 쓴 반영 저널이 없습니다.' : '안 푼 문제가 없습니다.'));
   return;
  }
- host.append(node('p', 'small', `완료 체크를 안 했거나 안 푼 문제가 있는 소단원 ${record.todo.length}개입니다. 교과서 순서대로 보여 줍니다.`));
+ host.append(node('p', 'small', `${sc ? '안 푼 문제가 있거나 선생님이 반영하는 저널을 안 쓴' : '안 푼 문제가 있는'} 소단원 ${todo.length}개입니다. 교과서 순서대로 보여 줍니다.`));
  const make = (items) => {
   const ul = node('ul', 'myrec-todo-list');
   for (const t of items) {
@@ -133,20 +144,20 @@ function paintTodo(record) {
   }
   return ul;
  };
- const head = record.todo.slice(0, 6);
+ const head = todo.slice(0, 6);
  host.append(make(head));
- if (record.todo.length > head.length) {
+ if (todo.length > head.length) {
   const more = node('details', 'myrec-more');
-  more.append(node('summary', '', `나머지 ${record.todo.length - head.length}개 더 보기`), make(record.todo.slice(head.length)));
+  more.append(node('summary', '', `나머지 ${todo.length - head.length}개 더 보기`), make(todo.slice(head.length)));
   host.append(more);
  }
 }
 
-function paintFilters(record) {
+function paintFilters(record, sc) {
  const host = $('myrec-filters');
  host.replaceChildren();
- for (const f of FILTERS) {
-  const count = filterRecord(record, f.id).reduce((n, u) => n + u.subunits.length, 0);
+ for (const f of VIEWS) {
+  const count = viewRecord(record, f.id, sc).reduce((n, u) => n + u.subunits.length, 0);
   const btn = node('button', 'myrec-filter', `${f.label} ${count}`);
   btn.type = 'button';
   btn.setAttribute('aria-pressed', String(filter === f.id));
@@ -158,14 +169,16 @@ function paintFilters(record) {
  }
 }
 
-function subunitBlock(sub) {
+const inScopeSub = (sub, sc) => !sc || sc.has(sub.key);
+
+function subunitBlock(sub, sc) {
  const details = node('details', 'myrec-sub');
  details.dataset.key = sub.key;
- details.open = openKeys.has(sub.key);
+ details.open = filter === 'journal' ? !openKeys.has(`closed-${sub.key}`) : openKeys.has(sub.key);
  const summary = node('summary', 'myrec-sub-sum');
  summary.append(node('span', 'myrec-sub-title', `${sub.short} ${sub.title}`));
  const badges = node('span', 'myrec-badges');
- for (const b of statusBadges(sub)) badges.append(node('span', `answer-status answer-status--${b.tone}`, b.text));
+ for (const b of statusBadges(sub, sc).filter((x) => filter === 'journal' ? x.text.startsWith('저널') : filter === 'questions' ? x.text.startsWith('문제') : true)) badges.append(node('span', `answer-status answer-status--${b.tone}`, b.text));
  summary.append(badges);
  details.append(summary);
 
@@ -173,16 +186,16 @@ function subunitBlock(sub) {
  const a1 = node('a', 'myrec-link', '소단원 페이지');
  a1.href = prefix + sub.href;
  links.append(a1);
- if (sub.qTotal > 0) {
+ if (sub.qTotal > 0 && filter !== 'journal') {
   const a2 = node('a', 'myrec-link', '문제 페이지');
   a2.href = prefix + sub.practiceHref;
   links.append(a2);
  }
  details.append(links);
 
- const rows = filter === 'wrong' ? sub.wrongRows : sub.rows;
- if (sub.qTotal > 0) {
-  details.append(node('h4', 'myrec-h', filter === 'wrong' ? '틀렸거나 다시 풀 문제' : '문제 답안'));
+ const rows = sub.rows;
+ if (sub.qTotal > 0 && filter !== 'journal') {
+  details.append(node('h4', 'myrec-h', '문제 답안'));
   if (rows.length) {
    const ul = node('ul', 'answer-row-list');
    for (const row of rows) ul.append(renderAnswerRow(row, titles));
@@ -193,7 +206,7 @@ function subunitBlock(sub) {
   if (sub.qUnanswered > 0) details.append(node('p', 'small', `안 푼 문제 ${sub.qUnanswered}개`));
  }
 
- const items = [...sub.taskItems, ...sub.otherItems];
+ const items = filter === 'all' ? [...sub.taskItems, ...sub.otherItems] : [];
  if (items.length) {
   details.append(node('h4', 'myrec-h', '직접 해 보세요 · 예제 기록'));
   const dl = node('dl', 'journal-list');
@@ -209,15 +222,17 @@ function subunitBlock(sub) {
   details.append(dl);
  }
 
- details.append(node('h4', 'myrec-h', '저널'));
- details.append(sub.hasJournal ? node('p', 'myrec-journal', sub.journal) : node('p', 'myrec-none', '아직 쓰지 않았습니다.'));
+ if (filter !== 'questions' && inScopeSub(sub, sc)) {
+  details.append(node('h4', 'myrec-h', sc ? '저널 (선생님이 반영하는 저널)' : '저널'));
+  details.append(sub.hasJournal ? node('p', 'myrec-journal', sub.journal) : node('p', 'myrec-none', '아직 쓰지 않았습니다.'));
+ }
  return details;
 }
 
-function paintList(record) {
+function paintList(record, sc) {
  const host = $('myrec-list');
  host.replaceChildren();
- const units = filterRecord(record, filter);
+ const units = viewRecord(record, filter, sc);
  if (!units.length) {
   host.append(node('p', 'myrec-empty', '조건에 맞는 소단원이 없습니다.'));
   return;
@@ -226,8 +241,9 @@ function paintList(record) {
   const details = node('details', 'myrec-unit');
   details.dataset.key = `unit-${u.unit}`;
   details.open = !openKeys.has(`closed-unit-${u.unit}`);
-  details.append(node('summary', 'myrec-unit-sum', `${UNIT_ROMAN[u.unit] || u.unit} 단원 · 완료 ${u.totals.done}/${u.totals.topics} · 문제 ${u.totals.answered}/${u.totals.questions} · 저널 ${u.totals.journals}/${u.totals.topics}`));
-  for (const sub of u.subunits) details.append(subunitBlock(sub));
+  const jt = unitJournalTotals(u, sc);
+  details.append(node('summary', 'myrec-unit-sum', `${UNIT_ROMAN[u.unit] || u.unit} 단원 · 문제 ${u.totals.answered}/${u.totals.questions}${jt.total ? ` · 저널 ${jt.written}/${jt.total}` : ''}`));
+  for (const sub of u.subunits) details.append(subunitBlock(sub, sc));
   details.addEventListener('toggle', () => {
    if (details.open) openKeys.delete(`closed-unit-${u.unit}`); else openKeys.add(`closed-unit-${u.unit}`);
   });
@@ -239,12 +255,12 @@ function paintList(record) {
 async function fetchScope() {
  if (DEMO && catalog) {
   scopeKeys = Object.entries(catalog.topics || {}).flatMap(([page, list]) => { const m = /unit0([1-4])/.exec(page); return m ? (list || []).filter((r) => r && r.id).slice(0, 4).map((r) => `u${m[1]}-${r.id}`) : []; });
-  paintScope(true); return;
+  render(true); paintScope(true); return;
  }
  const detail = window.aipyAccount;
  const cls = VIEW_UID ? (viewProfile ? classId(viewProfile) : '') : (signedIn() ? classId(detail && detail.profile) : '');
  scopeFetchedAt = Date.now();
- if (!cls || !ready) { scopeKeys = null; scopeClass = ''; paintScope(true); return; }
+ if (!cls || !ready) { scopeKeys = null; scopeClass = ''; render(true); paintScope(true); return; }
  try {
   const {db, store} = await load();
   const snap = await store.getDoc(store.doc(db, 'journalScopes', cls));
@@ -252,6 +268,7 @@ async function fetchScope() {
   const d = snap.exists() ? snap.data() : null;
   scopeKeys = d && Array.isArray(d.included) ? d.included.filter((k) => typeof k === 'string') : null;
  } catch { scopeKeys = null; }
+ render(true);
  paintScope(true);
 }
 
@@ -337,6 +354,7 @@ function paintScope(force) {
 
 function collectOpen() {
  for (const d of document.querySelectorAll('#myrec-list details.myrec-sub')) {
+  if (paintedFilter === 'journal') { if (d.open) openKeys.delete(`closed-${d.dataset.key}`); else openKeys.add(`closed-${d.dataset.key}`); continue; }
   if (d.open) openKeys.add(d.dataset.key); else openKeys.delete(d.dataset.key);
  }
 }
@@ -344,17 +362,19 @@ function collectOpen() {
 function render(force) {
  if (!catalog) return;
  const state = readState();
- const sig = JSON.stringify([state.complete, state.answers, state.journals, signedIn()]);
+ const sig = JSON.stringify([state.answers, state.journals, signedIn(), scopeKeys, filter]);
  if (!force && sig === lastSig) return;
  lastSig = sig;
  collectOpen();
  const record = buildMyRecord(state, catalog);
  paintNotice();
  $('myrec-empty-all').hidden = !record.empty;
- paintSummary(record);
- paintTodo(record);
- paintFilters(record);
- paintList(record);
+ const sc = scopeSet(scopeKeys);
+ paintSummary(record, sc);
+ paintTodo(record, sc);
+ paintFilters(record, sc);
+ paintList(record, sc);
+ paintedFilter = filter;
  lastRecord = record;
  paintScope(false);
 }

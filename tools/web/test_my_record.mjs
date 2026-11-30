@@ -1,6 +1,6 @@
 /* 내 학습 기록 집계 함수 검사. node tools/web/test_my_record.mjs */
 import fs from 'node:fs';
-import {buildMyRecord, filterRecord, nextTodo, statusBadges, percent} from '../../web/assets/my-record-model.js';
+import {buildMyRecord, filterRecord, nextTodo, statusBadges, percent, viewRecord, scopeSet, unitJournalTotals} from '../../web/assets/my-record-model.js';
 
 function eq(actual, expected, label) {
  const l = JSON.stringify(actual), r = JSON.stringify(expected);
@@ -46,9 +46,9 @@ const ov = part.units[0].subunits[0];
 eq([ov.done, ov.qTotal, ov.qAnswered, ov.qCorrect, ov.qUnanswered, ov.needsWork], [true, 2, 2, 1, 0, false], 'overview counts');
 eq(part.overall.rate, 33, 'rate 1/3');
 eq(part.todo.map((t) => t.anchor), ['define', 'ui'], 'todo list');
-eq(part.todo[0].reasons, ['완료 체크 안 함', '안 푼 문제 1개'], 'todo reasons');
+eq(part.todo[0].reasons, ['안 푼 문제 1개'], 'todo reasons(완료 체크 제외)');
 eq(filterRecord(part, 'todo').map((u) => u.subunits.length), [1, 1], 'filter todo');
-eq(statusBadges(ov).map((b) => b.text), ['완료', '문제 2/2', '저널 없음'], 'badges');
+eq(statusBadges(ov).map((b) => b.text), ['문제 2/2', '저널 없음'], 'badges(완료 제외)');
 
 // 3) 저널만 쓴 경우: 완료·문제 없어도 저널 집계와 필터에 반영
 const jr = buildMyRecord({journals: {'j-u2-ui': '배운 점', 'j-u1-define': '   '}}, catalog);
@@ -95,3 +95,16 @@ eq(r.overall.questions, real.questions.length, 'real question total');
  eq(journalScopeGroups(rec, null).length, 0, 'no scope');
 }
 console.log('PASS test_my_record');
+
+// 7) 반영 저널 범위·보기 방식(완료 체크 없음)
+{
+ const r = buildMyRecord({journals: {'j-u1-overview': '저널'}, answers: {'u1-q1': {status: 'done', attempts: 1, value: 'x'}}}, catalog);
+ const sc = scopeSet(['u1-overview', 'u2-ui']);
+ eq(viewRecord(r, 'journal', sc).flatMap((u) => u.subunits.map((s) => s.key)), ['u1-overview', 'u2-ui'], 'journal view = 반영 대상만');
+ eq(viewRecord(r, 'journal', null).flatMap((u) => u.subunits.length).reduce((a, b) => a + b, 0), 3, '게시 전엔 전체');
+ eq(viewRecord(r, 'questions', sc).flatMap((u) => u.subunits.map((s) => s.key)), ['u1-overview', 'u1-define', 'u2-ui'], 'questions view = 문제 있는 소단원');
+ eq(unitJournalTotals(r.units[0], sc), {written: 1, total: 1}, '단원 반영 저널');
+ eq(nextTodo(r.units, sc).map((t) => [t.anchor, t.reasons]), [['overview', ['안 푼 문제 1개']], ['define', ['안 푼 문제 1개']], ['ui', ['안 푼 문제 1개', '반영 저널 안 씀']]], 'todo with scope');
+ eq(statusBadges(r.units[0].subunits[1], sc).map((b) => b.text), ['문제 0/1'], '반영 밖 저널 배지 숨김');
+ console.log('test_my_record scope/view OK');
+}
