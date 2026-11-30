@@ -9,8 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom
-} from './teacher-journals-model.js?v=q150';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts} from './teacher-journals-model.js?v=q151';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -33,6 +32,8 @@ let loading = false;
 let scope = 'p1';
 let selStudent = '';
 let saved = {};
+let onlyDone = true;
+let skipped = [];
 
 function note(text) { const el = $('tjr-note'); if (el) el.textContent = text || ''; }
 function cards() {
@@ -51,7 +52,10 @@ let subunits = [];
 let rows = [];
 function recompute() {
  model = catalog ? buildClassProgress(cards(), entries, catalog) : null;
- subunits = model ? scopeSubunits(model, catalog, scope) : [];
+ const all = model ? scopeSubunits(model, catalog, scope) : [];
+ const act = activeSubunits(model, all);
+ skipped = onlyDone ? act.skipped : [];
+ subunits = onlyDone ? act.active : all;
  rows = model ? buildJournalRows(model, subunits) : [];
  readSaved();
  paint();
@@ -74,6 +78,52 @@ function paintSummary() {
  $('tjr-summary').textContent = rows.length
   ? `반 인원 ${sm.size}명 · 저널을 하나라도 쓴 학생 ${sm.writers}명 · 평균 작성률 ${sm.avgRate}% (대상 소단원 ${subunits.length}개${sm.counted < sm.size ? `, 조회 오류·대기 ${sm.size - sm.counted}명 제외` : ''})`
   : '';
+}
+
+function paintMatrix() {
+ const host = $('tjr-matrix');
+ const sk = $('tjr-skipped');
+ host.replaceChildren();
+ sk.textContent = !model ? '' : skipped.length
+  ? `반 전체에서 아무도 쓰지 않아 수업에서 안 한 것으로 보고 뺀 소단원 ${skipped.length}개: ${skipped.map((s) => s.short).join(', ')}`
+  : (onlyDone ? '뺀 소단원 없음 — 범위 안의 소단원을 모두 한 명 이상 썼습니다.' : '모든 소단원을 표시합니다(아무도 안 쓴 소단원 포함).');
+ if (!model || !rows.length) return;
+ if (!subunits.length) { host.append(node('p', 'small', '이 범위에서 저널을 쓴 학생이 아직 없습니다.')); return; }
+ const counts = columnCounts(model, subunits);
+ const table = node('table', 'tjr-matrix');
+ const thead = node('thead');
+ const h1 = node('tr');
+ h1.append(node('th', 'tjr-mname', '학생'));
+ for (const s of subunits) { const th = node('th', 'tjr-col', String(s.short)); th.title = s.title; h1.append(th); }
+ h1.append(node('th', 'tjr-col', '작성'));
+ const h2 = node('tr', 'tjr-mcount');
+ h2.append(node('th', 'tjr-mname', '반 작성 인원'));
+ for (const c of counts) h2.append(node('th', 'tjr-col', `${c.written}/${c.n}`));
+ h2.append(node('th', 'tjr-col', ''));
+ thead.append(h1, h2);
+ const tbody = node('tbody');
+ for (const r of rows) {
+  const st = model.students.find((x) => (x.key || x.uid || x.label) === r.key) || model.students.find((x) => x.label === r.label);
+  const tr = node('tr', r.key === selStudent ? 'is-selected' : '');
+  const th = node('th', 'tjr-mname');
+  const b = node('button', 'tjr-open', r.label); b.type = 'button';
+  b.addEventListener('click', () => { selStudent = r.key; paintTable(); paintMatrix(); paintDetail(); $('tjr-detail')?.scrollIntoView({block: 'nearest'}); });
+  th.append(b); tr.append(th);
+  for (const s of subunits) {
+   let cls = 'is-err', mark = '?', tip = '조회 오류';
+   if (r.counted) {
+    const has = Boolean(st && st.cells[s.key] && st.cells[s.key].hasJournal);
+    cls = has ? 'is-yes' : 'is-no'; mark = has ? '○' : '✕'; tip = has ? '씀' : '안 씀';
+   }
+   const td = node('td', `tjr-box ${cls}`, mark);
+   td.title = `${r.label} · ${s.short} ${s.title} · ${tip}`;
+   tr.append(td);
+  }
+  tr.append(node('td', 'tjr-mtotal', r.counted ? `${r.written}/${r.total}` : '-'));
+  tbody.append(tr);
+ }
+ table.append(thead, tbody);
+ host.append(table);
 }
 
 function paintTable() {
@@ -152,6 +202,7 @@ function paint() {
  paintScopes();
  $('tjr-print-title').textContent = `${DEMO ? '[데모] ' : ''}저널 점검 — ${classIdValue ? `${classIdValue}반` : ''} ${scopeLabel()}`;
  paintSummary();
+ paintMatrix();
  paintTable();
  paintDetail();
  $('tjr-csv').disabled = !rows.length;
@@ -209,7 +260,7 @@ function demoState(count, seed) {
   for (const r of list || []) {
    if (!r || !r.id) continue;
    n += 1;
-   if ((n * 7 + seed) % 10 < count) journals[`j-u${m[1]}-${r.id}`] = '오늘 배운 내용을 내 말로 정리했다(데모).';
+   if (n % 5 !== 4 && (n * 7 + seed) % 10 < count) journals[`j-u${m[1]}-${r.id}`] = '오늘 배운 내용을 내 말로 정리했다(데모).';
   }
  }
  return {journals};
@@ -229,6 +280,8 @@ function renderDemo() {
 async function start() {
  if (!$('tjr-table')) return;
  $('tjr-rule').textContent = SCORE_RULE_TEXT;
+ const od = $('tjr-only-done');
+ if (od) { od.checked = onlyDone; od.addEventListener('change', () => { onlyDone = od.checked; recompute(); }); }
  try {
   catalog = await (await fetch(`${prefix}data/catalog.json`)).json();
   const {titlesFromCatalog} = await import('./understanding-model.js');

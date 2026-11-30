@@ -81,6 +81,23 @@ export function buildJournalRows(model, subunits) {
  return rows;
 }
 
+// 반 전체에서 한 명이라도 저널을 쓴 소단원만 "수업에서 한 것"으로 본다.
+// 아무도 쓰지 않은 소단원은 수업에서 다루지 않은 것으로 보고 skipped로 돌려준다.
+export function activeSubunits(model, subunits) {
+ const students = ((model && model.students) || []).filter(countable);
+ const active = [], skipped = [];
+ for (const s of subunits || []) {
+  (students.some((st) => st.cells[s.key] && st.cells[s.key].hasJournal) ? active : skipped).push(s);
+ }
+ return {active, skipped};
+}
+
+// 소단원별 반 작성 인원(조회 가능한 학생 기준).
+export function columnCounts(model, subunits) {
+ const students = ((model && model.students) || []).filter(countable);
+ return (subunits || []).map((s) => ({key: s.key, n: students.length, written: students.filter((st) => st.cells[s.key] && st.cells[s.key].hasJournal).length}));
+}
+
 export function summarize(rows) {
  const counted = rows.filter((r) => r.counted);
  const writers = counted.filter((r) => r.written > 0).length;

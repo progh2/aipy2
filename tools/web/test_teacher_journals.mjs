@@ -75,3 +75,20 @@ try {
  eq(scopeAnchors(real, 'p3'), ['cv-overview', 'cv-pixels', 'cv-pipeline'], '실제 catalog 수행③');
 } catch (e) { if (e.code !== 'ENOENT') throw e; }
 console.log('test_teacher_journals OK');
+
+// 수업에서 안 한 소단원(반 전체 아무도 안 씀) 제외
+{
+ const {activeSubunits, columnCounts} = await import('../../web/assets/teacher-journals-model.js');
+ const model = {units: [], students: [
+  {key: 'a', label: 'A', status: 'ready', cells: {x: {hasJournal: true}, y: {hasJournal: false}}},
+  {key: 'b', label: 'B', status: 'empty', cells: {}},
+  {key: 'c', label: 'C', status: 'error', cells: {y: {hasJournal: true}}}
+ ]};
+ const subs = [{key: 'x', short: '1.1'}, {key: 'y', short: '1.2'}, {key: 'z', short: '1.3'}];
+ const r = activeSubunits(model, subs);
+ if (r.active.map((s) => s.key).join() !== 'x') throw new Error('active: 조회 오류 학생은 판정에 쓰지 않아야 함 ' + r.active.map((s) => s.key));
+ if (r.skipped.map((s) => s.key).join() !== 'y,z') throw new Error('skipped');
+ const c = columnCounts(model, subs);
+ if (c[0].written !== 1 || c[0].n !== 2 || c[1].written !== 0) throw new Error('columnCounts ' + JSON.stringify(c));
+ console.log('test_teacher_journals active OK');
+}

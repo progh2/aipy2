@@ -337,6 +337,7 @@ body.hide-header .progress-bar,body.presenting .progress-bar{top:0}
 
 /* 교사용 반별 입력 현황판(teacher/progress.html) */
 .tprog-page{max-width:1500px}
+.admin-page.tprog-page{max-width:none;padding-left:max(3%,calc((100vw - 1500px)/2));padding-right:max(3%,calc((100vw - 1500px)/2))}
 .tprog-demo{background:#fff1f1;border:2px solid #c0392b;color:#8a1f14;font-weight:700;padding:8px 14px;border-radius:8px}
 .tprog-actions{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .tprog-btn,.tprog-mode,.tprog-tab{padding:7px 14px;font-size:14px}
@@ -501,7 +502,20 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
 .rail-todo-fold[open] summary{margin-bottom:6px}
 
 /* 교사용 저널 점검(teacher/journals.html) — 버튼·배너는 tprog-* 재사용 */
-.tjr-page{max-width:1300px}
+.admin-page.tjr-page{max-width:none;padding-left:max(3%,calc((100vw - 1400px)/2));padding-right:max(3%,calc((100vw - 1400px)/2))}
+.tjr-only{display:block;margin:10px 0 4px;font-size:14px;font-weight:700}
+.tjr-matrix-wrap{overflow-x:auto}
+.tjr-matrix{border-collapse:separate;border-spacing:2px;font-size:11px}
+.tjr-matrix th{font-weight:700;padding:2px 4px;white-space:nowrap}
+.tjr-matrix .tjr-col{min-width:29px;text-align:center;padding:2px 0}
+.tjr-matrix .tjr-mcount th{font-weight:500;color:var(--muted);font-size:11px}
+.tjr-matrix .tjr-mname{position:sticky;left:0;z-index:1;background:#fff;text-align:left}
+.tjr-matrix tr.is-selected .tjr-mname{background:#eef3fc}
+.tjr-box{padding:0;width:29px;height:28px;text-align:center;vertical-align:middle;border-radius:6px;font-weight:800;font-size:14px}
+.tjr-box.is-yes{background:#2E7D5B;color:#fff}
+.tjr-box.is-no{background:#FDE2E2;color:#C0392B;box-shadow:inset 0 0 0 1px #F0B4B4}
+.tjr-box.is-err{background:#E5E7EB;color:#555}
+.tjr-mtotal{padding:0 8px;font-weight:700;white-space:nowrap}
 .tjr-print-title{display:none}
 .tjr-summary{font-weight:700;margin:8px 0}
 .tjr-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
@@ -540,4 +554,11 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
  .tjr-open{border:0;padding:0;background:none;font-size:9px}
  .tjr-table select,.tjr-table input{display:none}
  .tjr-print-only{display:inline}
+ .admin-page.tjr-page{padding:0}
+ .tjr-matrix-card{border:0;padding:0;break-inside:avoid}
+ .tjr-matrix-card>p:not(#tjr-skipped){display:none}
+ .tjr-matrix{font-size:8px;border-spacing:1px}
+ .tjr-box{width:16px;height:14px;font-size:9px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .tjr-matrix .tjr-col{min-width:16px}
+ .tjr-matrix .tjr-open{font-size:8px}
 }
