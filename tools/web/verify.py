@@ -1059,6 +1059,9 @@ if _rules:
     _need+=[f"u{u}-{k}" for u in range(1,5) for k in ('learn','error','next')]
     _miss=[k for k in _need if f"'{k}'" not in _rules]
     assert not _miss, f'firestore.rules 저널 마감 목록에 빠진 키: {_miss[:5]}'
+    _st=_rules[_rules.index('match /state/{docId}'):_rules.index('match /submissions/{taskId}')]
+    _allow=[l.strip() for l in _st.splitlines() if l.strip().startswith('allow')]
+    assert len(_allow)==4 and not any('delete' in l or 'write' in l for l in _allow), f'state 문서 삭제가 허용됨: {_allow}'
 assert (WEB/'teacher/journals.html').is_file() and 'teacher-journals.js' in (WEB/'teacher/journals.html').read_text(),'teacher/journals.html이 생성되지 않음'
 assert "id: 'journals'" in teacher_shell_js,'teacher-shell.js 내비게이션에 저널 점검 메뉴가 없음'
 assert "id: 'achievement'" in teacher_shell_js,'teacher-shell.js 내비게이션에 성취수준 메뉴가 없음'

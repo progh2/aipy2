@@ -190,7 +190,8 @@ service cloud.firestore {
           || !request.resource.data.get('journals', {}).diff(resource.data.get('journals', {})).affectedKeys().hasAny(journalKeys());
       }
 
-        allow read, delete: if owns(uid);
+        // 문서 삭제는 아무에게도 허용하지 않습니다(마감한 저널을 통째로 지우는 것 방지). 사이트에도 삭제 기능이 없습니다.
+        allow read: if owns(uid);
         allow create: if owns(uid) && journalCreateOk();
         allow update: if owns(uid) && journalUpdateOk();
         allow read: if isTeacher();
