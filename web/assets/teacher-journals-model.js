@@ -120,13 +120,17 @@ function csvCell(v) {
 }
 
 // saved: {studentKey: {checked: bool, score: '' | '5'..'2'}} (교사 입력, localStorage). BOM 없음.
-export function journalsCsv(rows, saved = {}) {
- const lines = [['학생', '작성 수', '대상 수', '작성률', '총 글자 수', '참고 점수', '교사 확인', '교사 점수', '미작성 소단원'].map(csvCell).join(',')];
+// lateMap(선택): 학생 key → lateEdits 결과. 주면 '12/5 13:00 이후 수정' 열을 붙인다.
+export function journalsCsv(rows, saved = {}, lateMap = null) {
+ const head = ['학생', '작성 수', '대상 수', '작성률', '총 글자 수', '참고 점수', '교사 확인', '교사 점수', '미작성 소단원'];
+ if (lateMap) head.push('12/5 13:00 이후 수정 수', '12/5 13:00 이후 수정(마지막 수정 시각)');
+ const lines = [head.map(csvCell).join(',')];
  for (const r of rows) {
   const t = saved[r.key] || {};
   lines.push([
    r.label, r.counted ? r.written : '', r.total, r.counted ? `${r.ratePct}%` : '조회 오류', r.counted ? r.chars : '',
-   r.score == null ? '' : r.score, t.checked ? 'O' : '', t.score || '', r.counted ? r.missing.join('; ') : ''
+   r.score == null ? '' : r.score, t.checked ? 'O' : '', t.score || '', r.counted ? r.missing.join('; ') : '',
+   ...(lateMap ? [r.counted ? (lateMap.get(r.key) || []).length : '', r.counted ? lateEditsText(lateMap.get(r.key)) : ''] : [])
   ].map(csvCell).join(','));
  }
  return lines.join('\r\n');
@@ -157,10 +161,11 @@ export function scoreSummary(groupRows, teacher = {}) {
  });
 }
 
-export function scoreSummaryCsv(rows) {
+export function scoreSummaryCsv(rows, lateMap = null) {
  const head = ['학생'];
  for (const g of SCORE_GROUPS) head.push(`${g.label} 제출`, `${g.label} 제출률`, `${g.label} 참고 점수`, `${g.label} 교사 점수`, `${g.label} 저널 점수`);
  head.push('저널 합계');
+ if (lateMap) head.push('12/5 13:00 이후 수정 수', '12/5 13:00 이후 수정(마지막 수정 시각)');
  const lines = [head.map(csvCell).join(',')];
  for (const r of rows) {
   const row = [r.label];
@@ -169,6 +174,7 @@ export function scoreSummaryCsv(rows) {
    row.push(r.counted ? `${x.written}/${x.total}` : '', r.counted ? `${x.ratePct}%` : '조회 오류', x.ref == null ? '' : x.ref, x.teacher == null ? '' : x.teacher, x.final == null ? '' : x.final);
   }
   row.push(r.total == null ? '' : r.total);
+  if (lateMap) row.push(r.counted ? (lateMap.get(r.key) || []).length : '', r.counted ? lateEditsText(lateMap.get(r.key)) : '');
   lines.push(row.map(csvCell).join(','));
  }
  return lines.join('\r\n');
@@ -208,4 +214,43 @@ export function lateJournalKeys(data, deadline = JOURNAL_DEADLINE_MS) {
   if (/^j-u\d+-/.test(k) && Number(v) > deadline) out.add(k.slice(2));
  }
  return out;
+}
+
+// 감점 기준 시각 = 원래 마감 12/5(토) 13:00 KST. 마감은 23:59까지 연장했지만 13:00 이후 수정은 교사가 감점 판단한다.
+// 시각은 동기화 기록의 저널별 마지막 수정 시각(times.journals['j-…'], 서버 시각으로 보정된 학생 브라우저 시각)이다.
+export const LATE_EDIT_CUTOFF_MS = Date.parse('2026-12-05T13:00:00+09:00');
+
+// 소단원 key(u1-overview) → 마지막 수정 시각(ms).
+export function journalEditTimes(data) {
+ const t = data && data.times && data.times.journals;
+ const out = new Map();
+ if (!t || typeof t !== 'object') return out;
+ for (const [k, v] of Object.entries(t)) {
+  const n = Number(v);
+  if (/^j-u\d+-/.test(k) && Number.isFinite(n) && n > 0) out.set(k.slice(2), n);
+ }
+ return out;
+}
+
+// subunits(순서대로) 중 cutoff 뒤에 마지막으로 고친 저널 [{key, short, title, at}].
+export function lateEdits(data, subunits, cutoff = LATE_EDIT_CUTOFF_MS) {
+ const times = journalEditTimes(data);
+ const out = [];
+ for (const s of subunits || []) {
+  const at = times.get(s.key);
+  if (at != null && at > cutoff) out.push({key: s.key, short: s.short, title: s.title, at});
+ }
+ return out;
+}
+
+// 한국 시각 'M/D HH:MM'(기기 시간대와 무관).
+export function fmtKst(ms) {
+ if (!Number.isFinite(Number(ms))) return '';
+ const d = new Date(Number(ms) + 9 * 3600 * 1000);
+ const p = (n) => String(n).padStart(2, '0');
+ return `${d.getUTCMonth() + 1}/${d.getUTCDate()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+
+export function lateEditsText(list) {
+ return (list || []).map((x) => `${x.short} ${fmtKst(x.at)}`).join('; ');
 }

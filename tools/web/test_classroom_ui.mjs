@@ -306,6 +306,8 @@ print("합쳐진 배열:", combined_array)
  console.log('PASS progress bar: segments/breadcrumb/counter/boundaries/mobile/completion/end hint');
 
  // ── 명시적 저장 버튼(#142) ────────────────────────────────────────────────
+ // 저널은 마감(12/6 00:00 KST) 뒤 잠기므로, 이 검사 동안만 마감 전 시각으로 본다(app.js가 쓰는 서버 시각 오차 값을 조정).
+ await page.evaluate(()=>localStorage.setItem('aipy-clock-offset-v1',JSON.stringify({offset:Date.parse('2026-11-20T00:00:00+09:00')-Date.now(),checkedAt:Date.now()})));
  await open('/units/unit01/overview.html');
  const journalArea=page.locator('textarea[data-journal="j-u1-overview"]');
  const journalSaveControl=page.locator('textarea[data-journal="j-u1-overview"] + div.save-control');
@@ -335,6 +337,7 @@ print("합쳐진 배열:", combined_array)
  await open('/units/unit01/ex-reuse.html');
  await assertSaveControlsMatch('ex-reuse.html(예제)');
  console.log('PASS 저장 버튼 수 == 대상 입력칸 수(소단원·예제 페이지)');
+ await page.evaluate(()=>localStorage.removeItem('aipy-clock-offset-v1'));
 
  // ── 따라가기 UI 항상 보이기(#142) ────────────────────────────────────────
  // 실제 세션(Firestore) 없이 CSS 고정 위치·top 계산만 확인한다: follow.js와 같은 마크업을

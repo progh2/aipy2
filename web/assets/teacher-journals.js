@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished, lateJournalKeys} from './teacher-journals-model.js?v=q166';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished, lateJournalKeys, LATE_EDIT_CUTOFF_MS, journalEditTimes, lateEdits, fmtKst, lateEditsText} from './teacher-journals-model.js?v=q167';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -137,9 +137,21 @@ function setAllInclude(mode) {
 }
 
 // 마감 뒤 시각으로 기록된 저널(동기화 항목 시각 기준). 서버 규칙이 마감 뒤 변경을 막으므로 보통은 없다. 표시만 한다.
-function lateOf(r) {
+function entryData(r) {
  const e = r && r.uid ? entries.get(r.uid) : null;
- return lateJournalKeys(e && e.status === 'ready' ? e.data : null);
+ return e && e.status === 'ready' ? e.data : null;
+}
+function lateOf(r) {
+ return lateJournalKeys(entryData(r), LATE_EDIT_CUTOFF_MS);
+}
+function editTimesOf(r) {
+ return journalEditTimes(entryData(r));
+}
+// 학생 key → 반영 범위(지금 화면의 subunits) 안에서 12/5 13:00 이후 수정한 저널 목록
+function lateMapFor(list, subs) {
+ const m = new Map();
+ for (const r of list) m.set(r.key, r.counted ? lateEdits(entryData(r), subs) : []);
+ return m;
 }
 
 function paintMatrix() {
@@ -176,7 +188,8 @@ function paintMatrix() {
    }
    const late = r.counted && lateOf(r).has(s.key);
    const td = node('td', `tjr-box ${cls}${late ? ' is-late' : ''}`, late ? `${mark}!` : mark);
-   td.title = `${r.label} · ${s.short} ${s.title} · ${tip}${late ? ' · ⚠ 마감(12/5 23:59) 뒤 시각으로 기록됨' : ''}`;
+   const at = r.counted ? editTimesOf(r).get(s.key) : null;
+   td.title = `${r.label} · ${s.short} ${s.title} · ${tip}${at ? ` · 마지막 수정 ${fmtKst(at)}` : ''}${late ? ' · ⚠ 12/5 13:00 이후 수정' : ''}`;
    tr.append(td);
   }
   tr.append(node('td', 'tjr-mtotal', r.counted ? `${r.written}/${r.total}` : '-'));
@@ -196,6 +209,15 @@ function studentLink(r) {
  a.title = `${r.label} 학생의 내 학습 기록을 교사 보기로 엽니다(읽기 전용)`;
  return a;
 }
+// '13시 이후 수정' 칸: 개수(주황) + 마우스를 올리면 소단원·마지막 수정 시각.
+function lateCell(r, list) {
+ if (!r.counted) return node('td', '', '-');
+ const n = (list || []).length;
+ const td = node('td', `tjr-latecount${n ? ' is-late' : ''}`, n ? `${n}개` : '없음');
+ if (n) td.title = list.map((x) => `${x.short} ${x.title} · ${fmtKst(x.at)}`).join('\n');
+ return td;
+}
+
 function paintScoreTable(host) {
  host.append(node('p', 'small', '저널 점수 = 범위마다 교사 점수가 있으면 그 점수, 없으면 제출률 참고 점수입니다. 교사 점수는 각 수행 범위 버튼(수행①·②·③)에서 고릅니다. 반영할 소단원 선택도 그대로 적용됩니다.'));
  const table = node('table', 'tjr-table tjr-sum');
@@ -204,6 +226,9 @@ function paintScoreTable(host) {
  const th0 = node('th', 'tjr-name', '학생'); th0.rowSpan = 2; h1.append(th0);
  for (const g of SCORE_GROUPS) { const th = node('th', 'tjr-grp', `${g.label} (2~5점)`); th.colSpan = 3; h1.append(th); }
  const thT = node('th', 'tjr-grp', '합계'); thT.rowSpan = 2; h1.append(thT);
+ const thL = node('th', 'tjr-grp', '13시 이후 수정'); thL.rowSpan = 2; thL.title = '12/5(토) 13:00(원래 마감) 이후에 마지막으로 고친 반영 저널 수'; h1.append(thL);
+ const allSubs = SCORE_GROUPS.flatMap((g) => includedSubunits(scopeSubunits(model, catalog, g.id), include, activeKeys));
+ const late = lateMapFor(sumRows, allSubs);
  const h2 = node('tr');
  for (const g of SCORE_GROUPS) h2.append(node('th', 'tjr-num', '제출'), node('th', 'tjr-num', '제출률'), node('th', 'tjr-num', '점수'));
  thead.append(h1, h2);
@@ -222,6 +247,7 @@ function paintScoreTable(host) {
    tr.append(node('td', '', `${x.written}/${x.total}`), node('td', '', `${x.ratePct}%`), sc);
   }
   tr.append(node('td', 'tjr-score tjr-total', r.total == null ? '-' : `${r.total}점`));
+  tr.append(lateCell(r, late.get(r.key)));
   tbody.append(tr);
  }
  table.append(thead, tbody);
@@ -237,7 +263,8 @@ function paintTable() {
  const table = node('table', 'tjr-table');
  const thead = node('thead');
  const hr = node('tr');
- for (const h of ['학생', '작성/대상', '작성률', '글자 수', '미작성 소단원', '참고 점수', '교사 확인', '교사 점수']) hr.append(node('th', h === '미작성 소단원' ? 'tjr-missing-col' : 'tjr-num', h));
+ for (const h of ['학생', '작성/대상', '작성률', '글자 수', '미작성 소단원', '참고 점수', '13시 이후 수정', '교사 확인', '교사 점수']) hr.append(node('th', h === '미작성 소단원' ? 'tjr-missing-col' : 'tjr-num', h));
+ const late = lateMapFor(rows, subunits);
  thead.append(hr);
  const tbody = node('tbody');
  for (const r of rows) {
@@ -255,10 +282,10 @@ function paintTable() {
   if (!r.counted) {
    const td = node('td', 'tjr-err', r.status === 'error' ? '조회 오류' : '불러오기 전');
    td.colSpan = 4;
-   tr.append(td, node('td', '', '-'));
+   tr.append(td, node('td', '', '-'), node('td', '', '-'));
   } else {
    tr.append(node('td', '', `${r.written} / ${r.total}`), node('td', '', `${r.ratePct}%`), node('td', '', String(r.chars)),
-    Object.assign(node('td', 'tjr-missing-col', r.missing.length ? r.missingShort.join(', ') : '없음'), {title: r.missing.join('\n')}), node('td', 'tjr-score', r.score == null ? '-' : `${r.score}점`));
+    Object.assign(node('td', 'tjr-missing-col', r.missing.length ? r.missingShort.join(', ') : '없음'), {title: r.missing.join('\n')}), node('td', 'tjr-score', r.score == null ? '-' : `${r.score}점`), lateCell(r, late.get(r.key)));
   }
   const cur = saved[r.key] || {};
   const tdC = node('td');
@@ -297,7 +324,10 @@ function paintDetail() {
  if (!r.counted) { host.append(node('p', 'small', r.status === 'error' ? '조회 오류로 저널을 읽지 못했습니다.' : '아직 불러오지 않았습니다.')); return; }
  host.append(node('p', 'tprog-badges', `작성 ${r.written}/${r.total} · ${r.ratePct}% · ${r.chars}자`));
  for (const t of r.texts) {
-  host.append(node('h4', '', (t.short ? `${t.short} ${t.title}` : t.title) + (lateOf(r).has(t.key) ? ' ⚠ 마감 뒤 시각으로 기록됨' : '')));
+  const h4 = node('h4', '', t.short ? `${t.short} ${t.title}` : t.title);
+  const at = editTimesOf(r).get(t.key);
+  if (at) h4.append(node('span', `tjr-edit-at${at > LATE_EDIT_CUTOFF_MS ? ' is-late' : ''}`, ` 마지막 수정 ${fmtKst(at)}${at > LATE_EDIT_CUTOFF_MS ? ' · 13:00 이후 수정' : ''}`));
+  host.append(h4);
   host.append(t.text ? node('pre', 'answer-value', t.text) : node('p', 'small tjr-none', '미작성'));
  }
 }
@@ -427,7 +457,7 @@ async function loadClass() {
 }
 
 function demoState(count, seed) {
- const journals = {};
+ const journals = {}, times = {};
  let n = 0;
  for (const [page, list] of Object.entries(catalog.topics || {})) {
   const m = /unit0([1-4])/.exec(page);
@@ -435,10 +465,15 @@ function demoState(count, seed) {
   for (const r of list || []) {
    if (!r || !r.id) continue;
    n += 1;
-   if (n % 5 !== 4 && (n * 7 + seed) % 10 < count) journals[`j-u${m[1]}-${r.id}`] = '오늘 배운 내용을 내 말로 정리했다(데모).';
+   if (n % 5 !== 4 && (n * 7 + seed) % 10 < count) {
+    const k = `j-u${m[1]}-${r.id}`;
+    journals[k] = '오늘 배운 내용을 내 말로 정리했다(데모).';
+    // 데모: 대부분 13:00 전, 일부는 13:00 이후 수정
+    times[k] = LATE_EDIT_CUTOFF_MS + ((n + seed) % 6 === 0 ? 95 : -60 * (1 + (n % 30))) * 60000;
+   }
   }
  }
- return {journals};
+ return {journals, times: {journals: times}};
 }
 function renderDemo() {
  classIdValue = '2-3';
@@ -466,7 +501,7 @@ async function start() {
  $('tjr-reload').addEventListener('click', loadClass);
  $('tjr-csv').addEventListener('click', () => {
   if (!rows.length || !window.confirm('학생 개인정보가 포함됩니다. 내려받으시겠습니까?')) return;
-  download(`저널점검_${classIdValue}_${scope === 'all' ? '저널점수3개' : scope}.csv`, withBom(scope === 'all' ? scoreSummaryCsv(sumRows) : journalsCsv(rows, saved)));
+  download(`저널점검_${classIdValue}_${scope === 'all' ? '저널점수3개' : scope}.csv`, withBom(scope === 'all' ? scoreSummaryCsv(sumRows, lateMapFor(sumRows, SCORE_GROUPS.flatMap((g) => includedSubunits(scopeSubunits(model, catalog, g.id), include, activeKeys)))) : journalsCsv(rows, saved, lateMapFor(rows, subunits))));
  });
  $('tjr-print').addEventListener('click', () => window.print());
  $('tjr-publish')?.addEventListener('click', publishNow);

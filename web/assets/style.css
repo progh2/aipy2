@@ -614,3 +614,7 @@ h1,h2,h3,.unit-hero h1,.button,button{word-break:keep-all;overflow-wrap:break-wo
 .journal-closed-note{margin:4px 0;font-size:13px;font-weight:700;color:#8a1f14}
 .myj-closed{color:#8a1f14;font-weight:700}
 .tjr-box.is-late{box-shadow:inset 0 0 0 2px #E67E22}
+
+.tjr-edit-at{font-size:12px;font-weight:600;color:#6b7280;margin-left:6px}
+.tjr-edit-at.is-late,.tjr-latecount.is-late{color:#9a4a00;font-weight:800}
+.tjr-latecount.is-late{background:#FFF1E0}

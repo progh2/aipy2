@@ -163,3 +163,25 @@ console.log('test_teacher_journals OK');
  if (lateJournalKeys(null).size !== 0) throw new Error('late null');
  console.log('test_teacher_journals late OK');
 }
+
+// 마지막 수정 시각·12/5 13:00 이후 수정
+{
+ const {journalEditTimes, lateEdits, fmtKst, LATE_EDIT_CUTOFF_MS, journalsCsv, scoreSummaryCsv} = await import('../../web/assets/teacher-journals-model.js');
+ if (LATE_EDIT_CUTOFF_MS !== Date.UTC(2026, 11, 5, 4, 0, 0)) throw new Error('cutoff 12/5 13:00 KST');
+ const C = LATE_EDIT_CUTOFF_MS;
+ const data = {times: {journals: {'j-u1-a': C - 60000, 'j-u1-b': C + 95 * 60000, 'd-u1-a-1': C + 1, 'j-u2-c': C, 'j-u3-x': 'bad'}}};
+ const t = journalEditTimes(data);
+ if (t.size !== 3 || t.get('u1-b') !== C + 95 * 60000 || t.has('u3-x')) throw new Error('times ' + [...t]);
+ const subs = [{key: 'u1-a', short: '1.1', title: 'A'}, {key: 'u1-b', short: '1.2', title: 'B'}, {key: 'u2-c', short: '2.1', title: 'C'}];
+ const late = lateEdits(data, subs);
+ if (late.length !== 1 || late[0].short !== '1.2') throw new Error('late ' + JSON.stringify(late));
+ if (fmtKst(C + 95 * 60000) !== '12/5 14:35' || fmtKst(C - 60000) !== '12/5 12:59') throw new Error('fmt ' + fmtKst(C + 95 * 60000));
+ const rows = [{key: 'k', label: 'A', counted: true, written: 2, total: 3, ratePct: 67, chars: 5, score: 2, missing: []}];
+ const csv = journalsCsv(rows, {}, new Map([['k', late]])).split('\r\n');
+ if (!csv[0].endsWith('12/5 13:00 이후 수정 수,12/5 13:00 이후 수정(마지막 수정 시각)') || !csv[1].endsWith(',1,1.2 12/5 14:35')) throw new Error('csv ' + csv.join(' / '));
+ if (journalsCsv(rows, {}).split('\r\n')[0].includes('이후 수정')) throw new Error('lateMap 없으면 열 없음');
+ const sum = [{key: 'k', label: 'A', counted: true, groups: {p1: {written: 1, total: 1, ratePct: 100, ref: 5, teacher: null, final: 5}, p2: {written: 0, total: 0, ratePct: 0, ref: null, teacher: null, final: null}, p3: {written: 0, total: 0, ratePct: 0, ref: null, teacher: null, final: null}}, total: null}];
+ const s2 = scoreSummaryCsv(sum, new Map([['k', late]])).split('\r\n');
+ if (!s2[1].endsWith(',,1,1.2 12/5 14:35')) throw new Error('sum csv ' + s2[1]);
+ console.log('test_teacher_journals edit-times OK');
+}
