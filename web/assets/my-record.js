@@ -34,9 +34,9 @@ let myjMsg = '';
 const myjOpen = new Set();
 let lastRecord = null;
 const DEMO = new URLSearchParams(location.search).get('demo') === '1';
-// 저널 마감(12/5 토 13:00). 판단은 app.js(aipyLearning.journalsClosed, 서버 시각 보정)에 맡긴다.
+// 저널 마감(12/5 토 23:59까지). 판단은 app.js(aipyLearning.journalsClosed, 서버 시각 보정)에 맡긴다.
 const journalsClosed = () => Boolean(window.aipyLearning && typeof window.aipyLearning.journalsClosed === 'function' && window.aipyLearning.journalsClosed());
-const DEADLINE_TEXT = '12월 5일(토) 13:00';
+const DEADLINE_TEXT = '12월 5일(토) 밤 11시 59분';
 // 교사 보기: my.html?student={uid} — 교사가 학생 화면을 읽기 전용으로 본다(students/{uid} 읽기는 교사·본인만 허용).
 const VIEW_UID = new URLSearchParams(location.search).get('student') || '';
 let viewState = null;   // 불러온 학생 기록

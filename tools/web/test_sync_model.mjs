@@ -285,7 +285,7 @@ console.log('PASS: sync-model helpers');
 // 저널 마감: 병합 결과의 저널 키만 클라우드 값으로 고정
 {
  const {freezeJournals, isFrozenJournalKey, JOURNAL_DEADLINE_MS} = await import('../../web/assets/sync-model.js');
- if (JOURNAL_DEADLINE_MS !== Date.UTC(2026, 11, 5, 4, 0, 0)) throw new Error('deadline = 12/5 13:00 KST');
+ if (JOURNAL_DEADLINE_MS !== Date.UTC(2026, 11, 5, 15, 0, 0)) throw new Error('deadline = 12/6 00:00 KST(12/5 23:59까지)');
  if (!isFrozenJournalKey('j-u3-ml-overview') || !isFrozenJournalKey('u2-learn') || isFrozenJournalKey('d-u1-overview-1') || isFrozenJournalKey('p-ex1')) throw new Error('key rule');
  const st = {journals: {'j-u1-a': '새로 고침', 'j-u1-b': '로컬만', 'd-u1-a-1': '직접', 'u1-learn': 'x'}, times: {journals: {'j-u1-a': 9, 'j-u1-b': 9, 'd-u1-a-1': 9, 'u1-learn': 9}}};
  const cloud = {journals: {'j-u1-a': '원래', 'u1-next': '클라우드'}, times: {journals: {'j-u1-a': 1, 'u1-next': 2}}};

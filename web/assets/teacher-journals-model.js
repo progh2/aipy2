@@ -197,9 +197,9 @@ export function includeFromPublished(allSubs, publishedKeys) {
  return out;
 }
 
-// 저널 마감(2026-12-05 토 13:00 KST). 학생 화면은 이때부터 저널을 잠근다(app.js).
+// 저널 마감(2026-12-05 토 23:59까지, 12/6 00:00 KST부터 잠금). 학생 화면은 이때부터 저널을 잠근다(app.js).
 // 동기화 기록의 항목별 시각(times.journals['j-…'])이 마감 뒤면 '마감 뒤 변경'으로 표시한다(점수 자동 제외는 하지 않음).
-export const JOURNAL_DEADLINE_MS = Date.parse('2026-12-05T13:00:00+09:00');
+export const JOURNAL_DEADLINE_MS = Date.parse('2026-12-06T00:00:00+09:00');
 export function lateJournalKeys(data, deadline = JOURNAL_DEADLINE_MS) {
  const t = data && data.times && data.times.journals;
  const out = new Set();

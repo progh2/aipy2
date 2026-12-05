@@ -110,7 +110,7 @@ service cloud.firestore {
       // 학습 기록 미러: localStorage의 complete/answers/journals/projects(+ last)를 그대로 담습니다.
       // 항목별 시각은 times, 문서 시각은 updatedAt. 키 제한을 두지 않아 문항·주제가 늘어도 규칙을 고치지 않습니다.
       match /state/{docId} {
-      // 저널 마감(2026-12-05 토 13:00 KST = 04:00 UTC). 이 시각부터 아래 저널 키(소단원 저널 j-u…, 단원 저널 u…-learn/error/next)는
+      // 저널 마감(2026-12-05 토 23:59까지 작성, 12/6 00:00 KST = 12/5 15:00 UTC부터 잠금). 이 시각부터 아래 저널 키(소단원 저널 j-u…, 단원 저널 u…-learn/error/next)는
       // 서버에서 추가·수정·삭제할 수 없습니다. 다른 입력(문제 답·코드·직접 해 보세요·예측)은 그대로 저장됩니다.
       // 목록은 data/catalog.json의 소단원에서 만든 것이며 tools/web/verify.py가 빠진 키가 없는지 검사합니다.
       function journalKeys() {
@@ -175,7 +175,7 @@ service cloud.firestore {
       }
 
       function journalsFrozen() {
-        return request.time >= timestamp.date(2026, 12, 5) + duration.value(4, 'h');
+        return request.time >= timestamp.date(2026, 12, 5) + duration.value(15, 'h');
       }
 
       // 새 문서(create)에는 마감 뒤 저널 키를 넣지 못합니다.

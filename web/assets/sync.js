@@ -10,7 +10,7 @@ import {
  estimateClockOffset, shouldRefreshClockOffset, shouldApplyClockOffset, resolveClockOffset,
  correctedNow as correctedNowPure,
  JOURNAL_DEADLINE_MS, freezeJournals
-} from './sync-model.js?v=q165';
+} from './sync-model.js?v=q166';
 
 const node = (tag, cls, text) => {
  const el = document.createElement(tag);

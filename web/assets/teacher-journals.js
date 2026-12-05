@@ -9,7 +9,7 @@ import {buildStudentCards, sortStudentCards} from './board-model.js?v=q135b';
 import {loadStatesForUids} from './class-state-loader.js';
 import {buildClassProgress} from './teacher-progress-model.js?v=q149';
 import {
- SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished, lateJournalKeys} from './teacher-journals-model.js?v=q165';
+ SCOPES, SCORE_RULE_TEXT, scopeSubunits, buildJournalRows, summarize, journalsCsv, withBom, activeSubunits, columnCounts, isIncluded, includedSubunits, SCORE_GROUPS, scoreSummary, scoreSummaryCsv, effectiveIncludedKeys, publishDiff, includeFromPublished, lateJournalKeys} from './teacher-journals-model.js?v=q166';
 
 const $ = (id) => document.getElementById(id);
 const prefix = document.body.dataset.prefix || '';
@@ -176,7 +176,7 @@ function paintMatrix() {
    }
    const late = r.counted && lateOf(r).has(s.key);
    const td = node('td', `tjr-box ${cls}${late ? ' is-late' : ''}`, late ? `${mark}!` : mark);
-   td.title = `${r.label} · ${s.short} ${s.title} · ${tip}${late ? ' · ⚠ 마감(12/5 13:00) 뒤 시각으로 기록됨' : ''}`;
+   td.title = `${r.label} · ${s.short} ${s.title} · ${tip}${late ? ' · ⚠ 마감(12/5 23:59) 뒤 시각으로 기록됨' : ''}`;
    tr.append(td);
   }
   tr.append(node('td', 'tjr-mtotal', r.counted ? `${r.written}/${r.total}` : '-'));

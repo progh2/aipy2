@@ -168,16 +168,16 @@ $$('[data-clear]').forEach(b=>b.addEventListener('click',()=>{if(confirm('이 �
  box._paintComplete=showCompletion;
  showCompletion();box.addEventListener('change',()=>{state.complete[box.dataset.complete]=box.checked;save('complete');updateProgress();showCompletion();renderRailTodo();});
 });
-/* 저널 마감(2026-12-05 토 13:00 KST). 소단원 저널(j-u{n}-…)과 단원 저널(u{n}-learn/error/next)만 잠근다.
+/* 저널 마감(2026-12-05 토 23:59까지 작성, 12/6 00:00 KST부터 잠금 — 12/5 연장). 소단원 저널(j-u{n}-…)과 단원 저널(u{n}-learn/error/next)만 잠근다.
    '직접 해 보세요'·예측 등 다른 입력은 그대로 둔다. 기기 시계는 sync.js가 저장한 서버 시각 오차(aipy-clock-offset-v1)로 보정한다. */
-const JOURNAL_DEADLINE=Date.parse('2026-12-05T13:00:00+09:00');
+const JOURNAL_DEADLINE=Date.parse('2026-12-06T00:00:00+09:00');
 function isJournalKey(k){return typeof k==='string'&&(/^j-u\d+-/.test(k)||/^u\d+-(learn|error|next)$/.test(k));}
 function journalNow(){let off=0;try{const o=JSON.parse(localStorage.getItem('aipy-clock-offset-v1')||'null');if(o&&Number.isFinite(Number(o.offset)))off=Number(o.offset);}catch{}return Date.now()+off;}
 function journalsClosed(){return journalNow()>=JOURNAL_DEADLINE;}
 function lockJournalArea(area){
  if(!area||!isJournalKey(area.dataset.journal)||!journalsClosed()||area.readOnly)return;
  area.readOnly=true;area.classList.add('journal-closed');
- area.insertAdjacentElement('beforebegin',node('p','journal-closed-note','저널은 12월 5일(토) 13:00에 마감되어 더 이상 쓰거나 고칠 수 없습니다.'));
+ area.insertAdjacentElement('beforebegin',node('p','journal-closed-note','저널은 12월 5일(토) 밤 11시 59분에 마감되어 더 이상 쓰거나 고칠 수 없습니다.'));
  const sc=area.nextElementSibling;if(sc&&sc.classList.contains('save-control'))sc.hidden=true;
 }
 $$('[data-journal]').forEach(area=>{area.value=state.journals[area.dataset.journal]||'';area.addEventListener('input',()=>{const k=area.dataset.journal;if(isJournalKey(k)&&journalsClosed()){area.value=state.journals[k]||'';lockJournalArea(area);return;}state.journals[k]=area.value;save('journal');});attachSaveControl(area);lockJournalArea(area);});
